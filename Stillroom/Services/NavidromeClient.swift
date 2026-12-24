@@ -167,10 +167,23 @@ actor NavidromeClient {
         return output
     }
 
-    func coverArt(id: String) async throws -> Data {
-        let (data, response) = try await request("getCoverArt", parameters: ["id": id, "size": "512"], limit: 4 * 1_024 * 1_024)
-        guard response.mimeType?.hasPrefix("image/") == true else { throw NavidromeError.invalidResponse }
-        return data
+    /// Returns cover image bytes, or `nil` when the server reports that the
+    /// collection simply has no artwork (HTTP 404 or Subsonic code 70).
+    func coverArt(id: String) async throws -> Data? {
+        do {
+            let (data, response) = try await request("getCoverArt", parameters: ["id": id, "size": "512"], limit: 4 * 1_024 * 1_024)
+            if response.mimeType?.hasPrefix("image/") == true {
+                return data
+            }
+            if let envelope = try? JSONDecoder().decode(SubsonicEnvelope.self, from: data) {
+                let code = envelope.response.error?.code ?? 0
+                if [40, 41, 42, 43, 44].contains(code) { throw NavidromeError.rejected }
+                if code == 70 { return nil }
+            }
+            return nil
+        } catch NavidromeError.server(404) {
+            return nil
+        }
     }
 
     /// Downloads a single remote audio stream directly to disk with bounded memory.

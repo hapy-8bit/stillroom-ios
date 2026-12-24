@@ -38,6 +38,9 @@ final class OneTapeMusicStore: ObservableObject {
     private var transportFailureRevision = 0
     private var loadTask: Task<NavidromeCatalog, Error>?
     private var artworkTasks: [String: Task<Void, Never>] = [:]
+    private var unavailableArtworkKeys = Set<String>()
+    private var failedArtworkRetryAfter: [String: Date] = [:]
+    private var hasReportedArtworkError = false
     private var generation = 0
     private var restored = false
     private var committing = false
@@ -171,6 +174,9 @@ final class OneTapeMusicStore: ObservableObject {
             try await repository.save(nil)
             catalog = nil; client = nil; connection = nil
             artworks = [:]
+            unavailableArtworkKeys.removeAll()
+            failedArtworkRetryAfter.removeAll()
+            hasReportedArtworkError = false
             player.setRemoteTracks([], streamURL: nil)
             rebuildCollections(localTracks: player.tracks.filter { $0.remote == nil })
             if let previous {
@@ -372,6 +378,8 @@ final class OneTapeMusicStore: ObservableObject {
         guard artworks[collection.id] == nil else { return }
         guard let connection, let coverID = collection.coverArtID else { return }
         let key = connection.id + ":" + coverID
+        if unavailableArtworkKeys.contains(key) { return }
+        if let retryAfter = failedArtworkRetryAfter[key], Date() < retryAfter { return }
         if let task = artworkTasks[key] { await task.value; return }
         let request = generation
         let client = self.client
@@ -383,16 +391,25 @@ final class OneTapeMusicStore: ObservableObject {
                     data = try await client.coverArt(id: coverID)
                     if let data { try await self.artworkCache.save(data, key: key) }
                 }
-                guard !Task.isCancelled, request == self.generation,
-                      let data, let image = UIImage(data: data) else { return }
+                guard !Task.isCancelled, request == self.generation else { return }
+                guard let data, let image = UIImage(data: data) else {
+                    // Server confirmed no artwork (e.g. empty/coverless playlist); remember
+                    // for this catalog session so scrolling never spams repeated requests.
+                    self.unavailableArtworkKeys.insert(key)
+                    return
+                }
+                self.failedArtworkRetryAfter[key] = nil
                 let matching = self.collections.filter { $0.coverArtID == coverID && !$0.remoteID.isEmpty }
                 for item in matching { self.artworks[item.id] = image }
                 let ids = self.player.tracks.filter { $0.remote?.coverArtID == coverID }.map(\.id)
                 self.player.setRemoteArtwork(image, for: ids)
             } catch {
-                // A failed cover never blocks the collection or audio. Retry is
-                // available when its view appears again; metadata is retained.
-                if !Task.isCancelled, request == self.generation, self.message == nil {
+                // Record a short retry cooldown and show a non-spamming notice at most
+                // once per catalog session so scrolling a grid never loops alerts.
+                guard !Task.isCancelled, request == self.generation else { return }
+                self.failedArtworkRetryAfter[key] = Date().addingTimeInterval(30)
+                if !self.hasReportedArtworkError, self.message == nil {
+                    self.hasReportedArtworkError = true
                     self.message = "部分封面暂时无法读取，音乐仍可播放，请检查网络后重试。"
                 }
             }
@@ -456,6 +473,9 @@ final class OneTapeMusicStore: ObservableObject {
     private func apply(_ catalog: NavidromeCatalog, client: NavidromeClient?, restorePlayback: Bool = false) {
         self.catalog = catalog; self.client = client; connection = catalog.connection
         artworks = [:]
+        unavailableArtworkKeys.removeAll()
+        failedArtworkRetryAfter.removeAll()
+        hasReportedArtworkError = false
         lyricsService.clearRemoteCache()
         let cache = self.offlineCache
         player.setRemoteTracks(catalog.tracks, streamURL: { remote in
