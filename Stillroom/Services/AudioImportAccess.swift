@@ -22,9 +22,15 @@ enum AudioImportAccess {
                     guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
                     let suffix = url.pathExtension.lowercased()
                     let audio = UTType(filenameExtension: suffix)?.conforms(to: .audio) == true
-                    let companion = companions && ["lrc", "txt", "jpg", "jpeg", "png"].contains(suffix)
+                    let companion = companions && ["lrc", "txt", "jpg", "jpeg", "png", "heic", "heif", "webp"].contains(suffix)
                     if audio || companion || ["mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac", "alac"].contains(suffix) {
-                        sources.append(AudioImportSource(url: url, scope: root))
+                        let parentName = url.deletingLastPathComponent().lastPathComponent
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        sources.append(AudioImportSource(
+                            url: url,
+                            scope: root,
+                            folderAlbumName: parentName.isEmpty ? nil : parentName
+                        ))
                     }
                 }
                 if let enumerationError { throw enumerationError }

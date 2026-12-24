@@ -14,7 +14,7 @@ enum OneTapeCustomizationTab: String, CaseIterable, Identifiable {
 }
 
 enum OneTapePanel: String, Identifiable {
-    case settings, studio, sources, localImport
+    case settings, studio, sources, localImport, lyrics
 
     var id: String { rawValue }
 }
@@ -39,6 +39,13 @@ struct OneTapePresentation {
         destination = .player
         menuVisible = true
         customizationVisible.toggle()
+    }
+
+    mutating func openCustomization() {
+        menuGeneration += 1
+        destination = .player
+        menuVisible = true
+        customizationVisible = true
     }
 
     mutating func closeCustomization() {

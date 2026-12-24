@@ -15,6 +15,7 @@ struct OneTapeCassetteArtwork: View {
     var reelExposureDegrees: Double = 0
     var cassetteReadout: OneTapeCassetteReadout = .empty
     var customPrint: OneTapeResolvedPrint? = nil
+    var tiltMonitor: OneTapeTiltMonitor? = nil
 
     private let size = OneTapeCassetteStandard.portraitCanvasSize
     private let supply = OneTapeCassetteStandard.portraitSupplyCenter
@@ -52,11 +53,14 @@ struct OneTapeCassetteArtwork: View {
             plate("OneTapeClassicShell")
         case .graphite:
             mechanisms(exposed: false)
-            plate("OneTapeClassicShell")
-                .saturation(0.15)
-                .colorMultiply(Color(white: 0.19))
-                .contrast(1.08)
-            graphiteRelief
+            OneTapeGraphiteShell(
+                size: size,
+                shellAssetName: materialAsset("OneTapeClassicShell"),
+                showsFineTexture: showsFineTexture
+            )
+        case .chromeMirror:
+            mechanisms(exposed: false)
+            OneTapeChromeShellOverlay(size: size, tiltMonitor: tiltMonitor)
         case .clear:
             mechanisms(exposed: true)
             OneTapeClearShellOverlay(size: size)
@@ -161,23 +165,192 @@ struct OneTapeCassetteArtwork: View {
         )
         .position(center)
     }
+}
 
-    private var graphiteRelief: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 9)
-                .stroke(.black.opacity(0.8), lineWidth: 1)
-                .shadow(color: .white.opacity(0.14), radius: 0, y: 0.8)
-                .frame(width: 258, height: 405)
-                .position(x: 216, y: 288)
-            RoundedRectangle(cornerRadius: 3)
-                .fill(.black.opacity(0.22))
-                .overlay(alignment: .leading) {
-                    Rectangle().fill(.white.opacity(0.08)).frame(width: 0.6)
+/// Photorealistic matte-black ABS cassette shell (经典黑) with studio rim
+/// lighting, molded short-edge thumb grip lines, fine outer spine traction
+/// ribs, chamfered label-well recess, and deterministic matte grain.
+private struct OneTapeGraphiteShell: View {
+    let size: CGSize
+    let shellAssetName: String
+    let showsFineTexture: Bool
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Image(shellAssetName)
+                .resizable()
+                .frame(width: size.width, height: size.height)
+                .saturation(0.08)
+                .colorMultiply(Color(red: 0.215, green: 0.220, blue: 0.232))
+                .contrast(1.18)
+
+            shellReliefCanvas
+                .mask {
+                    Image(shellAssetName)
+                        .resizable()
+                        .frame(width: size.width, height: size.height)
                 }
-                .frame(width: 37, height: 312)
-                .position(x: 71, y: 288)
         }
         .frame(width: size.width, height: size.height)
+        .drawingGroup()
+    }
+
+    private var shellReliefCanvas: some View {
+        Canvas { context, _ in
+            let shellRect = CGRect(x: 14, y: 13.7, width: 348, height: 548)
+            let shellPath = Path(roundedRect: shellRect, cornerRadius: 15.5)
+
+            // Overhead directional studio key-light falloff across matte black ABS.
+            context.fill(
+                shellPath,
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: .white.opacity(0.095), location: 0.00),
+                        .init(color: .white.opacity(0.025), location: 0.28),
+                        .init(color: .clear, location: 0.56),
+                        .init(color: .black.opacity(0.24), location: 1.00)
+                    ]),
+                    startPoint: CGPoint(x: 356, y: 24),
+                    endPoint: CGPoint(x: 24, y: 556)
+                )
+            )
+
+            // Crisp chamfered perimeter highlight along the molded casing edge.
+            context.stroke(
+                Path(roundedRect: shellRect.insetBy(dx: 1.0, dy: 1.0), cornerRadius: 14.8),
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: .white.opacity(0.18), location: 0.0),
+                        .init(color: .white.opacity(0.05), location: 0.5),
+                        .init(color: .black.opacity(0.45), location: 1.0)
+                    ]),
+                    startPoint: CGPoint(x: 360, y: 20),
+                    endPoint: CGPoint(x: 16, y: 560)
+                ),
+                lineWidth: 1.0
+            )
+
+            // Molded recessed label well: subtle satin inner pocket framed by bevels.
+            let labelWell = CGRect(x: 112, y: 58, width: 224, height: 460)
+            let labelPath = Path(roundedRect: labelWell, cornerRadius: 8)
+            context.fill(labelPath, with: .color(.black.opacity(0.14)))
+            context.stroke(labelPath, with: .color(.black.opacity(0.68)), lineWidth: 1.1)
+            context.stroke(
+                Path(roundedRect: labelWell.offsetBy(dx: 0.6, dy: 0.7), cornerRadius: 8),
+                with: .color(.white.opacity(0.11)),
+                lineWidth: 0.75
+            )
+
+            // Twin short-edge thumb grip line pads (top & bottom in portrait = left &
+            // right grip edges in horizontal handhold) staying clear of corner screws.
+            drawGripLines(in: CGRect(x: 84, y: 22, width: 208, height: 22), context: &context)
+            drawGripLines(in: CGRect(x: 84, y: 532, width: 208, height: 22), context: &context)
+
+            // Fine molded traction ribs along the outer top-spine bevel (portrait right).
+            drawSpineRibs(context: &context)
+
+            // Trapezoid head-bridge molded facet lighting & recessed step shadow.
+            var bridgeSlope = Path()
+            bridgeSlope.move(to: CGPoint(x: 15, y: 103))
+            bridgeSlope.addLine(to: CGPoint(x: 101, y: 122))
+            bridgeSlope.addLine(to: CGPoint(x: 101, y: 454))
+            bridgeSlope.addLine(to: CGPoint(x: 15, y: 473))
+            context.stroke(bridgeSlope, with: .color(.white.opacity(0.14)), lineWidth: 0.9)
+            var bridgeShadow = Path()
+            bridgeShadow.move(to: CGPoint(x: 102.3, y: 122))
+            bridgeShadow.addLine(to: CGPoint(x: 102.3, y: 454))
+            context.stroke(bridgeShadow, with: .color(.black.opacity(0.55)), lineWidth: 1.4)
+
+            // Center tape-window recessed bezel rim & subtle top catchlight.
+            let windowRect = CGRect(x: 193, y: 224, width: 22, height: 127)
+            context.stroke(
+                Path(roundedRect: windowRect, cornerRadius: 11),
+                with: .color(.white.opacity(0.14)),
+                lineWidth: 0.9
+            )
+
+            // Subtle machined collar highlight around supply and take-up hubs.
+            for center in [OneTapeCassetteStandard.portraitSupplyCenter,
+                           OneTapeCassetteStandard.portraitTakeupCenter] {
+                let collar = CGRect(x: center.x - 38.5, y: center.y - 38.5, width: 77, height: 77)
+                context.stroke(
+                    Path(ellipseIn: collar),
+                    with: .linearGradient(
+                        Gradient(colors: [.white.opacity(0.18), .black.opacity(0.55)]),
+                        startPoint: CGPoint(x: collar.maxX, y: collar.minY),
+                        endPoint: CGPoint(x: collar.minX, y: collar.maxY)
+                    ),
+                    lineWidth: 1.0
+                )
+            }
+
+            // Fine deterministic matte ABS micro-stipple texture on the outer frame.
+            if showsFineTexture {
+                drawMatteStipple(shellRect: shellRect, labelWell: labelWell, context: &context)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    private func drawGripLines(in rect: CGRect, context: inout GraphicsContext) {
+        let grooveCount = 6
+        let step = rect.height / CGFloat(grooveCount)
+        for index in 0..<grooveCount {
+            let y = rect.minY + (CGFloat(index) + 0.5) * step
+            // Deep molded groove trough
+            var trough = Path()
+            trough.move(to: CGPoint(x: rect.minX, y: y))
+            trough.addLine(to: CGPoint(x: rect.maxX, y: y))
+            context.stroke(trough, with: .color(.black.opacity(0.66)), lineWidth: 1.45)
+
+            // Specular catchlight riding the raised ridge shoulder beside each groove
+            var ridge = Path()
+            ridge.move(to: CGPoint(x: rect.minX + 0.5, y: y + 1.25))
+            ridge.addLine(to: CGPoint(x: rect.maxX - 0.5, y: y + 1.25))
+            context.stroke(ridge, with: .color(.white.opacity(0.145)), lineWidth: 0.7)
+        }
+    }
+
+    private func drawSpineRibs(context: inout GraphicsContext) {
+        let xStart: CGFloat = 345.5
+        let xEnd: CGFloat = 356.5
+        let yMin: CGFloat = 80
+        let yMax: CGFloat = 496
+        let spacing: CGFloat = 4.5
+        var y = yMin
+        while y <= yMax {
+            var groove = Path()
+            groove.move(to: CGPoint(x: xStart, y: y))
+            groove.addLine(to: CGPoint(x: xEnd, y: y))
+            context.stroke(groove, with: .color(.black.opacity(0.55)), lineWidth: 1.05)
+
+            var highlight = Path()
+            highlight.move(to: CGPoint(x: xStart, y: y + 1.15))
+            highlight.addLine(to: CGPoint(x: xEnd, y: y + 1.15))
+            context.stroke(highlight, with: .color(.white.opacity(0.12)), lineWidth: 0.55)
+            y += spacing
+        }
+    }
+
+    private func drawMatteStipple(shellRect: CGRect, labelWell: CGRect, context: inout GraphicsContext) {
+        for i in 0..<420 {
+            let hx = hashUnit(UInt64(i * 73 + 19))
+            let hy = hashUnit(UInt64(i * 131 + 47))
+            let x = shellRect.minX + 6 + hx * (shellRect.width - 12)
+            let y = shellRect.minY + 6 + hy * (shellRect.height - 12)
+            let insideLabel = labelWell.contains(CGPoint(x: x, y: y))
+            let bright = hashUnit(UInt64(i * 211 + 7)) > 0.5
+            let alpha = (insideLabel ? 0.022 : 0.048) * (0.5 + 0.5 * hashUnit(UInt64(i * 37 + 3)))
+            context.fill(
+                Path(ellipseIn: CGRect(x: x, y: y, width: 1.1, height: 1.1)),
+                with: .color(bright ? .white.opacity(alpha) : .black.opacity(alpha * 1.4))
+            )
+        }
+    }
+
+    private func hashUnit(_ value: UInt64) -> CGFloat {
+        let mixed = (value ^ (value >> 13)) &* 1274126177
+        return CGFloat((mixed ^ (mixed >> 16)) & 0xFFFF) / 65535.0
     }
 }
 

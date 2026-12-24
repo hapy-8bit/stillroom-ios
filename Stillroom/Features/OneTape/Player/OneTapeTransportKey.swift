@@ -6,6 +6,7 @@ struct OneTapeTransportKey: View {
     let supportsHold: Bool
     let hitDiameter: CGFloat
     let action: () -> Void
+    var onPressBegan: () -> Void = {}
     var onHoldBegan: () -> Void = {}
     var onHoldEnded: (Bool) -> Void = { _ in }
     var appearance = OneTapeAppearance()
@@ -79,6 +80,7 @@ struct OneTapeTransportKey: View {
                 pressID = id
                 startedAt = Date()
                 didHold = false
+                onPressBegan()
                 guard supportsHold else { return }
                 holdTask = Task { @MainActor in
                     do {

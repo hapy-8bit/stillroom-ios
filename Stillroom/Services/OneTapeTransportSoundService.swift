@@ -88,10 +88,19 @@ final class OneTapeTransportSoundService {
 /// system work off the UI actor without reconfiguring the music session.
 private actor OneTapeCuePreparation {
     static let shared = OneTapeCuePreparation()
+    private var cachedData: [URL: Data] = [:]
 
     func prepare(url: URL, volume: Float) throws -> AVAudioPlayer {
         try Task.checkCancellation()
-        let audio = try AVAudioPlayer(contentsOf: url)
+        let data: Data
+        if let cached = cachedData[url] {
+            data = cached
+        } else {
+            let loaded = try Data(contentsOf: url)
+            cachedData[url] = loaded
+            data = loaded
+        }
+        let audio = try AVAudioPlayer(data: data, fileTypeHint: AVFileType.wav.rawValue)
         audio.numberOfLoops = 0
         audio.volume = min(1, max(0, volume))
         guard audio.prepareToPlay() else { throw OneTapeTransportSoundError.cannotStart }

@@ -28,6 +28,10 @@ struct OneTapeGridView: View {
             let columnWidth = max(0, (contentWidth - spacing * CGFloat(columnsPerRow - 1)) / CGFloat(columnsPerRow))
             let caseHeight = columnWidth / OneTapeCaseGeometry.landscapeAspectRatio
             let anchorIndex = collections.firstIndex { $0.id == scrollID } ?? 0
+            // Match OneTapeCrateView's feathered viewport edges while keeping the
+            // first grid row (padded to 74pt) completely sharp at scroll rest.
+            let topFadeEnd = min(0.11, 70 / max(1, viewport.size.height))
+            let topFadeMid = topFadeEnd * 0.52
 
             ScrollView(.vertical) {
                 LazyVStack(spacing: 18) {
@@ -84,6 +88,15 @@ struct OneTapeGridView: View {
             .onDisappear { isBrowsing = false; onBrowse(.ended) }
             .scrollIndicators(.hidden)
             .accessibilityIdentifier("library.grid")
+            .mask {
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black.opacity(0.28), location: topFadeMid),
+                    .init(color: .black, location: topFadeEnd),
+                    .init(color: .black, location: 0.90),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            }
         }
     }
 

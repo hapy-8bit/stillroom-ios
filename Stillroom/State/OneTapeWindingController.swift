@@ -22,6 +22,7 @@ final class OneTapeWindingController {
     private let prepare: () throws -> Void
     private let seek: (TimeInterval) -> Void
     private let resumePlayback: () -> Void
+    var onEnded: (() -> Void)?
     private var session: Session?
     private var task: Task<Void, Never>?
     private var generation = 0
@@ -89,8 +90,10 @@ final class OneTapeWindingController {
     }
 
     func cancel() {
+        let wasActive = session != nil
         generation += 1
         task?.cancel(); task = nil
         session = nil; lastTarget = nil
+        if wasActive { onEnded?() }
     }
 }

@@ -7,7 +7,7 @@ enum CoverImportError: LocalizedError {
     case invalidImage, tooLarge, existingDestination, processing
     var errorDescription: String? {
         switch self {
-        case .invalidImage: return "请选择完整的 JPEG 或 PNG 图片。"
+        case .invalidImage: return "请选择完整的 JPEG、PNG、HEIC 或 WebP 图片。"
         case .tooLarge: return "封面不能超过16 MB或1亿像素，请缩小后再试。"
         case .existingDestination: return "封面暂存位置已存在，请重新选择。"
         case .processing: return "封面未能处理或保存，原图片未改动。"
@@ -16,6 +16,14 @@ enum CoverImportError: LocalizedError {
 }
 
 enum CoverImportAdapter {
+    private static let supportedImageTypes: Set<String> = [
+        UTType.jpeg.identifier,
+        UTType.png.identifier,
+        UTType.heic.identifier,
+        UTType.heif.identifier,
+        UTType.webP.identifier
+    ]
+
     /// Caller supplies an authorized staged file and a new app-owned destination. ImageIO bakes all
     /// eight EXIF orientations into sampled pixels; cropping uses those oriented pixel coordinates.
     static func normalize(source: URL, destination: URL) throws {
@@ -38,7 +46,7 @@ enum CoverImportAdapter {
         guard
               let input = CGImageSourceCreateWithData(bytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let type = CGImageSourceGetType(input) as String?,
-              [UTType.jpeg.identifier, UTType.png.identifier].contains(type),
+              supportedImageTypes.contains(type),
               let properties = CGImageSourceCopyPropertiesAtIndex(input, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
               let height = properties[kCGImagePropertyPixelHeight] as? NSNumber,

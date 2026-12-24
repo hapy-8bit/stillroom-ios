@@ -27,7 +27,8 @@ struct OneTapeMaterialShell: View {
     @ViewBuilder
     private var surfaceLayer: some View {
         switch material {
-        case .holoFoil, .silverFoil, .circuitGlow, .disco, .seeThrough:
+        case .holoFoil, .silverFoil, .circuitGlow, .disco, .seeThrough,
+             .copper, .copperDark, .darkGlow, .mintGlow:
             OneTapeFoilAndOpticBodyRenderer.view(
                 for: material,
                 tilt: tilt,

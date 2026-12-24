@@ -20,6 +20,8 @@ struct OneTapeDoodleArtwork: View {
             return Color(red: 0.11, green: 0.11, blue: 0.125)
         case .graphite:
             return Color(red: 0.93, green: 0.91, blue: 0.86)
+        case .chromeMirror:
+            return Color(red: 0.08, green: 0.09, blue: 0.11)
         case .armature:
             return Color(red: 0.90, green: 0.91, blue: 0.93)
         case .fieldNotes:
@@ -51,7 +53,7 @@ struct OneTapeDoodleArtwork: View {
     private var inkOpacity: Double {
         switch appearance.tapeStyle {
         case .clear: 0.92
-        case .classic, .graphite, .twinArc: 0.90
+        case .classic, .graphite, .twinArc, .chromeMirror: 0.90
         case .fieldNotes, .bronze, .armature, .window: 0.88
         case .silverOval, .memphis: 0.86
         default: 0.90

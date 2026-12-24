@@ -17,6 +17,10 @@ struct OneTapeLibraryView: View {
     var onTogglePlayback: () -> Void = {}
     var onLoadArtwork: (MusicCollection) -> Void = { _ in }
     var onBrowse: (OneTapeLibraryBrowseEvent) -> Void = { _ in }
+    var offlineStatusFor: (MusicCollection) -> NavidromeOfflineAlbumStatus? = { _ in nil }
+    var onDownloadOffline: (MusicCollection) -> Void = { _ in }
+    var onCancelOffline: () -> Void = {}
+    var onRemoveOffline: (MusicCollection) -> Void = { _ in }
     let onSettings: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -129,6 +133,10 @@ struct OneTapeLibraryView: View {
                         onPlay: { index, shuffle in play(collection, index: index, shuffle: shuffle) },
                         onToggleFavourite: onToggleFavourite,
                         onSetAlbumCover: collection.remoteID.isEmpty ? { onSetAlbumCover(collection) } : nil,
+                        offlineStatus: offlineStatusFor(collection),
+                        onDownloadOffline: { onDownloadOffline(collection) },
+                        onCancelOffline: onCancelOffline,
+                        onRemoveOffline: { onRemoveOffline(collection) },
                         onTogglePlayback: onTogglePlayback,
                         onBack: closeCollection
                     )

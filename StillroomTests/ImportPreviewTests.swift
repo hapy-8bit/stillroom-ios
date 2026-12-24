@@ -247,17 +247,18 @@ final class ImportPreviewTests: XCTestCase {
         try await staging.cleanup()
     }
 
-    func testAppendOverThirtyKeepsTheOriginalPreviewAndDoesNotCommitIt() async throws {
+    func testAppendOverBatchLimitKeepsTheOriginalPreviewAndDoesNotCommitIt() async throws {
         let env = try Harness()
         let audio = try env.audio("Song.wav")
         let lyric = try env.text("Song.txt", "配套")
         await env.coordinator.prepare(urls: [audio])
         let originalID = try XCTUnwrap(env.coordinator.audioRows.first?.id)
-        await env.coordinator.prepare(urls: Array(repeating: lyric, count: 30), append: true)
+        let limit = ImportBatchLimits.maxFilesPerBatch
+        await env.coordinator.prepare(urls: Array(repeating: lyric, count: limit), append: true)
         XCTAssertEqual(env.coordinator.phase, .preview)
         XCTAssertEqual(env.coordinator.audioRows.map(\.id), [originalID])
         XCTAssertTrue(env.coordinator.companions.isEmpty)
-        XCTAssertTrue(env.coordinator.error.contains("30"))
+        XCTAssertTrue(env.coordinator.error.contains("\(limit)"))
         XCTAssertEqual(env.audioCommits, 0)
         await env.coordinator.confirm()
         XCTAssertEqual(env.tracks.count, 1)

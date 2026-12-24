@@ -8,6 +8,25 @@
 
 下方的记录包含历史版本与最新迭代。记录中引用的 Evidence、Artifacts、分析与生成目录为本机资料，未随公开源码上传。
 
+## 2026-12-24 暗底精密屏、Cassette 1.0.5–1.0.8 能力对齐、两层镜头聚焦自定义与帧率优化
+
+在本独立 iOS 工程内完成多轮视觉、音频、离线能力、交互与性能优化（不涉及鸿蒙与网页工程）：
+
+- **暗底精密屏与 LCD 体系重塑（[`OneTapeObsidianVisuals.swift`](Stillroom/Features/OneTape/Player/OneTapeObsidianVisuals.swift)、[`OneTapeObsidianScreenEngine.swift`](Stillroom/Features/OneTape/Player/OneTapeObsidianScreenEngine.swift)、[`OneTapeEditorialJCardScreen.swift`](Stillroom/Features/OneTape/Player/OneTapeEditorialJCardScreen.swift)、[`OneTapeScreenAvailability.swift`](Stillroom/Domain/OneTapeScreenAvailability.swift)）**：保留经典浅灰反射 LCD 读数，移除旧版高体积 Fox 帧序列与旧场仿真，新增 5 款零位图黑曜石暗底精密矢量声学屏（指针表头、建筑频谱、声波山脊、精密示波、卡带内页）。
+- **开屏真实机械音效、本地导入扩容与平铺羽化（[`OneTapeSplashLatch.wav`](Stillroom/Resources/TransportSounds/OneTapeSplashLatch.wav)、[`MusicImport.swift`](Stillroom/Domain/MusicImport.swift)、[`MusicImportScreen.swift`](Stillroom/Features/Library/MusicImportScreen.swift)、[`OneTapeGridView.swift`](Stillroom/Features/OneTape/Library/OneTapeGridView.swift)）**：开屏改为 CC0 实录机械落锁声；本地批量导歌放宽至单次 `200` 曲 / `4 GB`，补齐 HEIC/HEIF/WebP 封面解析、同目录封面回退与预览页内换封面；磁带架平铺视图补齐顶部/底部羽化遮罩。
+- **播放温控降耗、无损解析与实体快进退带（[`OneTapeThermalPolicy.swift`](Stillroom/Services/OneTapeThermalPolicy.swift)、[`OneTapeScreenAwakeService.swift`](Stillroom/Services/OneTapeScreenAwakeService.swift)、[`LosslessMetadataFallback.swift`](Stillroom/Services/LosslessMetadataFallback.swift)、[`AudioPCMProcessingTap.swift`](Stillroom/Services/AudioPCMProcessingTap.swift)、[`OneTapeWindingSoundService.swift`](Stillroom/Services/OneTapeWindingSoundService.swift)）**：按热态与低电量动态收敛转轴/机身/屏幕帧率，暂停或切离播放器时停用 PCM FFT，并支持无触控 5 分钟自动熄屏；补齐 FLAC/WAV/AIFF 标签与封面回退解析、多声道 RMS 保真下混与 AC-3/E-AC-3 透传；新增快进/快退实体机械音效。
+- **新材质、J-Card 歌词、Navidrome 离线与收藏同步、经典黑白 3D 翻面与实时活动（[`OneTapeGlowBodyShaderSource.swift`](Stillroom/Features/OneTape/Player/OneTapeGlowBodyShaderSource.swift)、[`OneTapeChromeCassette.swift`](Stillroom/Features/OneTape/Player/OneTapeChromeCassette.swift)、[`OneTapeJCardLyricsView.swift`](Stillroom/Features/OneTape/Panels/OneTapeJCardLyricsView.swift)、[`NavidromeOfflineCache.swift`](Stillroom/Services/NavidromeOfflineCache.swift)、[`OneTapeCassetteFlipBackView.swift`](Stillroom/Features/OneTape/Player/OneTapeCassetteFlipBackView.swift)、[`OneTapeLiveActivityWidget.swift`](StillroomWidget/OneTapeLiveActivityWidget.swift)）**：
+  - 新增 4 款 GPU 铜/律动 LED 机身（`暖铜`、`暗铜`、`暗光`、`薄荷光`）与零相机权限陀螺仪镜面镀铬磁带，同时重做经典黑磁带（`OneTapeGraphiteShell`）哑光 ABS 与防滑抓握横纹；
+  - 新增 J-Card 滚动歌词面板（本地与 Navidrome）、Navidrome 整专离线缓存与收藏/播放记录同步、锁屏实时活动与灵动岛；
+  - 对齐原版仅在经典白/黑磁带开启 1.5 秒三段式 3D 翻面与 B 面曲目表丝印（含仓门先开再弹出、底仓双齿主轴/磁头绘制与边距防裁切修正）。
+- **Cassette 1.0.8 风格两层式镜头聚焦轻触自定义与帧率优化（[`OneTapeCustomiseCameraPose.swift`](Stillroom/Features/OneTape/Customization/OneTapeCustomiseCameraPose.swift)、[`OneTapeCustomiseTrayView.swift`](Stillroom/Features/OneTape/Customization/OneTapeCustomiseTrayView.swift)、[`OneTapeCustomisePreviewCards.swift`](Stillroom/Features/OneTape/Customization/OneTapeCustomisePreviewCards.swift)、[`OneTapeCustomiseOverlay.swift`](Stillroom/Features/OneTape/Customization/OneTapeCustomiseOverlay.swift)、[`OneTapeBodyMetalEngine.swift`](Stillroom/Features/OneTape/Player/OneTapeBodyMetalEngine.swift)、[`OneTapeStore.swift`](Stillroom/State/OneTapeStore.swift)）**：
+  - 点右下角微缩磁带进入上半屏实时推拉镜头舞台（统一 59pt 外壳圆角消除灰角外露、底部柔和羽化融入纯黑托盘，支持直触部件切页）＋下半屏纯黑磁吸横向滑选条、`表面效果 | 喷漆` 与 `齿轮 | 盘型 | 盘色` 胶囊、5 图标液态玻璃底栏、右上 `✓` 与 `全部` 完整网格衔接；
+  - 优化帧率：磁带滑选卡位图缓存、机身滑选卡纯 SwiftUI 零阻塞绘制、分离悬浮阴影、Metal 机身严格脏检查与模拟器 1.5× 缩放、静态底板 `Equatable` 缓存、甩滑合并与 `UserDefaults` 260ms 防抖落盘。
+- **验证与未验证边界（如实记录）**：
+  - 源码检查：`node Tools/check-source.cjs` 通过（`461` 个维护代码文件，最大 `779` 行，无超 `800` 行文件）。
+  - 模拟器构建与预览：最终版本已通过 Debug 模拟器编译（含 `StillroomWidget.appex`），并保留数据覆盖安装并启动至唯一指定模拟器 `Stillroom iPhone 16 Pro`（`77CFAADC-0D5D-4E5B-864A-B5019465A476`，`PID 28800`）；本轮此前阶段曾在同模拟器通过 31 项针对性单元测试（`OneTapePhase2AppearanceTests` 4/4、`NavidromeTests` 11/11、`LosslessMetadataFallbackTests` 3/3、`OneTapeTransportTests` 13/13）。
+  - 未验证项：最终一轮黑白 3D 翻面限定、两层镜头缩放自定义与帧率优化后尚未重跑全量 XCTest / UI 测试，亦未做真机视觉、触觉、音质、帧率与灵动岛真机验收。
+
 ## 2026-11-26 / build100 开屏小动画、封膜拆封、设置页重塑与底部菜单栏流畅交互
 
 在同日桌面小组件复刻的基础上，继续在本独立 iOS 工程内完成以下视觉与交互迭代（不涉及鸿蒙与网页工程）：

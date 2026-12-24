@@ -256,9 +256,6 @@ final class OneTapeScreenDraftRenderingTests: XCTestCase {
                         Color(red: 218 / 255, green: 223 / 255, blue: 224 / 255)
                         if style == .name {
                             OneTapeNameSand(readout: readout)
-                        } else if style == .fox {
-                            // The private legacy character view's zero pose.
-                            Image("OneTapeFoxIdle00").resizable().aspectRatio(contentMode: .fit)
                         } else {
                             OneTapeScreenCanvas(style: style, response: .silent, phase: 0)
                         }

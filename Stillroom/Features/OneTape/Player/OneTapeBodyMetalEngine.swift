@@ -14,6 +14,10 @@ enum OneTapeBodyShaderProgram: Hashable {
     case circuitGlow
     case seeThrough
     case directionalRelief
+    case copper
+    case copperDark
+    case darkGlow
+    case mintGlow
 
     var fragmentFunctionName: String {
         switch self {
@@ -26,6 +30,10 @@ enum OneTapeBodyShaderProgram: Hashable {
         case .circuitGlow: "circuitBodyFragment"
         case .seeThrough: "seeThroughFragment"
         case .directionalRelief: "directionalReliefFragment"
+        case .copper: "copperFragment"
+        case .copperDark: "copperDarkFragment"
+        case .darkGlow: "darkGlowFragment"
+        case .mintGlow: "mintGlowFragment"
         }
     }
 }
@@ -61,7 +69,8 @@ final class OneTapeBodyMetalEngine {
         self.device = dev
         self.commandQueue = dev?.makeCommandQueue()
         if let dev {
-            self.library = try? dev.makeLibrary(source: OneTapeBodyShaderSource.msl, options: nil)
+            let source = OneTapeBodyShaderSource.msl + "\n" + OneTapeGlowBodyShaderSource.msl
+            self.library = try? dev.makeLibrary(source: source, options: nil)
             self.fallbackTexture = Self.makePlaceholderTexture(device: dev)
         } else {
             self.library = nil
@@ -96,8 +105,14 @@ final class OneTapeBodyMetalEngine {
     ) -> MTLTexture? {
         if let existing = textures[key] { return existing }
         guard let device else { return nil }
-        let pixelWidth = max(1, Int(round(size.width * scale)))
-        let pixelHeight = max(1, Int(round(size.height * scale)))
+        let effectiveScale: CGFloat
+        #if targetEnvironment(simulator)
+        effectiveScale = min(scale, 1.5)
+        #else
+        effectiveScale = scale
+        #endif
+        let pixelWidth = max(1, Int(round(size.width * effectiveScale)))
+        let pixelHeight = max(1, Int(round(size.height * effectiveScale)))
         let bytesPerRow = pixelWidth * 4
         var buffer = [UInt8](repeating: 0, count: bytesPerRow * pixelHeight)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
@@ -115,7 +130,7 @@ final class OneTapeBodyMetalEngine {
                   ) else { return false }
             // Flip to SwiftUI top-left logical design coordinates (393×852).
             ctx.translateBy(x: 0, y: CGFloat(pixelHeight))
-            ctx.scaleBy(x: scale, y: -scale)
+            ctx.scaleBy(x: effectiveScale, y: -effectiveScale)
             draw(ctx, CGRect(origin: .zero, size: size))
             return true
         }
@@ -309,21 +324,43 @@ final class MetalBodyHostView: UIView {
     private var lastTexture0: MTLTexture?
     private var lastTexture1: MTLTexture?
     private var animatePulse = false
+    private var hasRenderedFrame = false
     private var displayLink: CADisplayLink?
     private var startTimestamp: CFTimeInterval = CACurrentMediaTime()
+    private var thermalObservers: [NSObjectProtocol] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         configureLayer()
+        observeThermalState()
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         configureLayer()
+        observeThermalState()
     }
 
     deinit {
         displayLink?.invalidate()
+        thermalObservers.forEach(NotificationCenter.default.removeObserver)
+    }
+
+    private func observeThermalState() {
+        let center = NotificationCenter.default
+        let handler: (Notification) -> Void = { [weak self] _ in
+            Task { @MainActor in self?.applyDisplayLinkBudget() }
+        }
+        thermalObservers.append(center.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main, using: handler))
+        thermalObservers.append(center.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main, using: handler))
+    }
+
+    private func applyDisplayLinkBudget() {
+        guard let displayLink else { return }
+        let fps = OneTapeThermalPolicy.shared.metalBodyPreferredFPS
+        displayLink.preferredFrameRateRange = CAFrameRateRange(
+            minimum: fps.min, maximum: fps.max, preferred: fps.preferred
+        )
     }
 
     private func configureLayer() {
@@ -332,7 +369,11 @@ final class MetalBodyHostView: UIView {
         metalLayer.framebufferOnly = true
         metalLayer.presentsWithTransaction = false
         metalLayer.isOpaque = true
+        #if targetEnvironment(simulator)
+        metalLayer.contentsScale = 1.5
+        #else
         metalLayer.contentsScale = 2.0
+        #endif
     }
 
     override func didMoveToWindow() {
@@ -362,6 +403,15 @@ final class MetalBodyHostView: UIView {
         texture0: MTLTexture?,
         texture1: MTLTexture?
     ) {
+        let structuralChanged = program != lastProgram
+            || texture0 !== lastTexture0
+            || texture1 !== lastTexture1
+            || abs(grain - lastGrain) > 0.0001
+        let tiltChanged = abs(tilt.width - lastTilt.width) > 0.0005
+            || abs(tilt.height - lastTilt.height) > 0.0005
+        let energyChanged = abs(energy - lastEnergy) > 0.004
+        let pulseChanged = animatePulse != self.animatePulse
+
         self.lastProgram = program
         self.lastTilt = tilt
         self.lastEnergy = energy
@@ -370,6 +420,15 @@ final class MetalBodyHostView: UIView {
         self.lastTexture1 = texture1
         self.animatePulse = animatePulse
         syncDisplayLink()
+
+        // Avoid redundant synchronous GPU passes when SwiftUI re-evaluates an
+        // ancestor without changing shader inputs, or when the pulse display-link
+        // is already scheduled to present the updated audio energy on the next tick.
+        if hasRenderedFrame && !structuralChanged && !tiltChanged && !pulseChanged {
+            if !energyChanged || (animatePulse && displayLink != nil) {
+                return
+            }
+        }
         drawCurrentFrame(phase: currentPhase)
     }
 
@@ -388,9 +447,11 @@ final class MetalBodyHostView: UIView {
             if displayLink == nil {
                 startTimestamp = CACurrentMediaTime()
                 let link = CADisplayLink(target: self, selector: #selector(handleDisplayLink))
-                link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
-                link.add(to: .main, forMode: .common)
                 displayLink = link
+                applyDisplayLinkBudget()
+                link.add(to: .main, forMode: .common)
+            } else {
+                applyDisplayLinkBudget()
             }
         } else {
             stopDisplayLink()
@@ -424,5 +485,6 @@ final class MetalBodyHostView: UIView {
             texture0: lastTexture0,
             texture1: lastTexture1
         )
+        hasRenderedFrame = true
     }
 }

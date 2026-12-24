@@ -15,6 +15,10 @@ struct OneTapeAlbumDetail: View {
     let onPlay: (Int, Bool) -> Void
     var onToggleFavourite: (Track) -> Void = { _ in }
     var onSetAlbumCover: (() -> Void)? = nil
+    var offlineStatus: NavidromeOfflineAlbumStatus? = nil
+    var onDownloadOffline: (() -> Void)? = nil
+    var onCancelOffline: (() -> Void)? = nil
+    var onRemoveOffline: (() -> Void)? = nil
     let onTogglePlayback: () -> Void
     let onBack: () -> Void
 
@@ -71,6 +75,10 @@ struct OneTapeAlbumDetail: View {
                         }
                         controls(scale: scale)
                             .padding(.top, 18 * scale)
+                        if let offlineStatus {
+                            offlineCacheBar(status: offlineStatus, scale: scale)
+                                .padding(.top, 10 * scale)
+                        }
                         VStack(spacing: 0) {
                             ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                                 song(track, index: index, scale: scale)
@@ -202,6 +210,70 @@ struct OneTapeAlbumDetail: View {
         .foregroundStyle(.white.opacity(0.9))
         .buttonStyle(.plain)
         .disabled(tracks.isEmpty || !interactive)
+    }
+
+    @ViewBuilder
+    private func offlineCacheBar(status: NavidromeOfflineAlbumStatus, scale: CGFloat) -> some View {
+        HStack(spacing: 8 * scale) {
+            switch status {
+            case .notCached:
+                Button { onDownloadOffline?() } label: {
+                    Label("离线保存此磁带", systemImage: "arrow.down.circle")
+                        .font(.system(size: 13 * scale, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.78))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38 * scale)
+                        .background(.white.opacity(0.07), in: Capsule())
+                        .overlay { Capsule().stroke(.white.opacity(0.12), lineWidth: 0.75) }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("album.offline.download")
+            case .downloading(let completed, let total):
+                HStack(spacing: 8 * scale) {
+                    ProgressView().tint(.white.opacity(0.85)).scaleEffect(0.85)
+                    Text("正在离线录制 \(completed)/\(total) 首")
+                        .font(.system(size: 12.5 * scale, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.85))
+                    Spacer()
+                    Button("取消") { onCancelOffline?() }
+                        .font(.system(size: 12.5 * scale, weight: .semibold))
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("album.offline.cancel")
+                }
+                .padding(.horizontal, 14 * scale)
+                .frame(height: 38 * scale)
+                .background(.white.opacity(0.08), in: Capsule())
+            case .partial(let cached, let total, let bytes):
+                Button { onDownloadOffline?() } label: {
+                    Label("继续缓存（已存 \(cached)/\(total) 首 · \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))）",
+                          systemImage: "arrow.down.circle")
+                        .font(.system(size: 12.5 * scale, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.82))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38 * scale)
+                        .background(.white.opacity(0.07), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("album.offline.resume")
+            case .cached(let count, let bytes):
+                HStack(spacing: 8 * scale) {
+                    Label("已离线缓存 · \(count) 首 · \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))",
+                          systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 12.5 * scale, weight: .medium))
+                        .foregroundStyle(Color.green.opacity(0.92))
+                    Spacer()
+                    Button("清理") { onRemoveOffline?() }
+                        .font(.system(size: 12 * scale, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .accessibilityIdentifier("album.offline.remove")
+                }
+                .padding(.horizontal, 14 * scale)
+                .frame(height: 38 * scale)
+                .background(.white.opacity(0.06), in: Capsule())
+                .overlay { Capsule().stroke(Color.green.opacity(0.24), lineWidth: 0.75) }
+            }
+        }
+        .disabled(!interactive)
     }
 
     private func activateSong(_ track: Track, index: Int) {

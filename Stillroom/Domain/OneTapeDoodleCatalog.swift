@@ -31,7 +31,7 @@ enum OneTapeDoodleCatalog {
     /// frames the spools and aperture without awkward clipping.
     static func supportedStyles(for tapeStyle: OneTapeAppearance.TapeStyle) -> [OneTapeAppearance.DoodleStyle] {
         switch tapeStyle {
-        case .classic, .graphite:
+        case .classic, .graphite, .chromeMirror:
             return [.none, .dog, .caterpillar, .seesaw, .city, .wild] + sharedClassicStyles
         case .memphis:
             // Woven linen uses the classic shell geometry; match Cassette's solid `Tape` set.

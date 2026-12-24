@@ -241,7 +241,7 @@ struct OneTapeTapeThumbnail: View {
             .frame(width: 376.33, height: 576)
             .scaleEffect(portraitWidth / 376.33)
             .rotationEffect(.degrees(-90 + tilt))
-            .shadow(color: .black.opacity(0.4), radius: 10, y: 8)
+            .drawingGroup()
             .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
         }
         .allowsHitTesting(false)

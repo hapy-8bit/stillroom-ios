@@ -22,7 +22,7 @@ struct OneTapeBodySurface: View {
 
     var body: some View {
         ZStack {
-            base
+            OneTapeCleanBodyBase().equatable()
             if let material = appearance.bodyMaterial {
                 OneTapeMaterialShell(
                     material: material,
@@ -48,7 +48,7 @@ struct OneTapeBodySurface: View {
                         .fill(.white, style: FillStyle(eoFill: true))
                 }
             } else if !finish.isOriginalBlack {
-                base
+                OneTapeCleanBodyBase().equatable()
                     .saturation(0)
                     .contrast(0.88)
                     .brightness(finish.brightness)
@@ -74,16 +74,22 @@ struct OneTapeBodySurface: View {
             }
         }
         .frame(width: 393, height: 852)
-        // The photo's real outer radius is about 59 design points. The old
-        // 82-point tint mask left black crescents at both ends. Remove its
-        // photographed grey corner padding, then carry the finish to the edge.
-        .clipShape(RoundedRectangle(cornerRadius: finish.isOriginalBlack ? 0 : 59))
-        .background(finish.backdrop)
+        // Always clip to the real 59-point outer chassis radius (including original
+        // black) so photographed grey corner padding can never leak into view when
+        // the player zooms or scales during touch-to-customise framing.
+        .clipShape(RoundedRectangle(cornerRadius: 59, style: .continuous))
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
+}
 
-    private var base: some View {
+/// Static GPU-cached photographed chassis shell with original keys cleanly
+/// patched out. Isolated as an Equatable leaf so 30Hz tilt/audio updates never
+/// re-execute the 393×852 Canvas.
+private struct OneTapeCleanBodyBase: View, Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool { true }
+
+    var body: some View {
         Canvas { context, size in
             let source = context.resolve(Image("OneTapeBody"))
             let bounds = CGRect(origin: .zero, size: size)
@@ -109,6 +115,7 @@ struct OneTapeBodySurface: View {
             shell.draw(source, in: bounds)
         }
         .frame(width: 393, height: 852)
+        .drawingGroup()
     }
 }
 
@@ -203,6 +210,7 @@ struct OneTapeLiveBodySurface: View {
     var artwork: UIImage? = nil
     @ObservedObject var tiltMonitor: OneTapeTiltMonitor
     var visualization: AudioVisualizationSignal? = nil
+    var isPlaying: Bool = true
 
     var body: some View {
         if appearance.bodyMaterial?.usesLiveAnimation == true {
@@ -211,7 +219,8 @@ struct OneTapeLiveBodySurface: View {
                 artworkColor: artworkColor,
                 artwork: artwork,
                 tilt: tiltMonitor.tilt,
-                visualization: visualization
+                visualization: visualization,
+                isPlaying: isPlaying
             )
         } else {
             OneTapeBodySurface(
@@ -230,19 +239,22 @@ private struct OneTapeAudioReactiveBodySurface: View {
     var artwork: UIImage? = nil
     let tilt: CGSize
     var visualization: AudioVisualizationSignal?
+    var isPlaying: Bool = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        let shouldAnimate = !reduceMotion && scenePhase == .active
-        if let visualization {
+        // Pause GPU shader pulse loops when playback is paused so an idle
+        // player burns zero Metal display-link frames; tilt redraws stay live.
+        let shouldAnimate = !reduceMotion && scenePhase == .active && isPlaying
+        if let visualization, shouldAnimate {
             OneTapeAudioSignalBodyBridge(
                 appearance: appearance,
                 artworkColor: artworkColor,
                 artwork: artwork,
                 tilt: tilt,
                 visualization: visualization,
-                animatePulse: shouldAnimate
+                animatePulse: true
             )
         } else {
             OneTapeBodySurface(
@@ -250,7 +262,7 @@ private struct OneTapeAudioReactiveBodySurface: View {
                 artworkColor: artworkColor,
                 artwork: artwork,
                 tilt: tilt,
-                animatePulse: shouldAnimate
+                animatePulse: false
             )
         }
     }

@@ -26,7 +26,12 @@ final class OneTapeMusicStore: ObservableObject {
     private var albumArtworkObservation: AnyCancellable?
     private var messageObservation: AnyCancellable?
     private var transportObservation: AnyCancellable?
+    private var offlineCacheObservation: AnyCancellable?
+    private var lyricsObservation: AnyCancellable?
+    let offlineCache = NavidromeOfflineCacheStore()
+    let lyricsService = OneTapeLyricsService()
     private let transportSound: OneTapeTransportSoundService
+    private let windingSound = OneTapeWindingSoundService()
     private let libraryFeedback = OneTapeLibraryFeedbackService()
     private var transportCuePolicy = OneTapeTransportCuePolicy()
     private var transportFeedbackActive = false
@@ -51,6 +56,18 @@ final class OneTapeMusicStore: ObservableObject {
         self.transportSound.onFailure = { [weak self] error in
             self?.transportCuePolicy.cancel()
             self?.message = error.localizedDescription
+        }
+        self.player.windingController.onEnded = { [weak self] in
+            self?.windingSound.stop(playReleaseClick: false)
+        }
+        offlineCacheObservation = self.offlineCache.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        lyricsObservation = self.lyricsService.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        self.player.onTrackCompletedNaturally = { [weak self] track in
+            self?.scrobbleIfRemote(track)
         }
         playerObservation = self.player.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
@@ -232,7 +249,23 @@ final class OneTapeMusicStore: ObservableObject {
 
     func beginWindingForTape(direction: Int) {
         cancelTransportFeedback()
+        let startPosition = player.position
+        let duration = player.duration
+        let localURL = player.currentLocalAudioURL
         player.beginWinding(direction: direction)
+        if transportFeedbackActive && player.windingController.isWinding {
+            windingSound.start(
+                direction: direction,
+                localURL: localURL,
+                startPosition: startPosition,
+                duration: duration
+            )
+        }
+    }
+
+    func endWindingForTape(resume: Bool) {
+        windingSound.stop(playReleaseClick: transportFeedbackActive)
+        player.endWinding(resume: resume)
     }
 
     func setTransportFeedbackActive(_ active: Bool) {
@@ -240,6 +273,7 @@ final class OneTapeMusicStore: ObservableObject {
         if !active { libraryFeedback.stop() }
         if !active {
             cancelTransportFeedback()
+            windingSound.stop(playReleaseClick: false)
             player.trackWindupController.cancel()
         }
     }
@@ -248,9 +282,64 @@ final class OneTapeMusicStore: ObservableObject {
         libraryFeedback.handle(event)
     }
 
+    func toggleFavoriteWithSync(_ track: Track) {
+        let wasFavourite = player.favorites.contains(track.id)
+        player.toggleFavorite(track)
+        guard let remote = track.remote, let client else { return }
+        Task {
+            if wasFavourite {
+                try? await client.unstar(songID: remote.songID)
+            } else {
+                try? await client.star(songID: remote.songID)
+            }
+        }
+    }
+
+    func loadLyricsForCurrentTrack() {
+        lyricsService.load(for: player.currentTrack, client: client)
+    }
+
+    func offlineStatus(for collection: MusicCollection) -> NavidromeOfflineAlbumStatus? {
+        guard !collection.remoteID.isEmpty else { return nil }
+        return offlineCache.albumStatus(for: collection, tracks: tracks(in: collection))
+    }
+
+    func cacheRemoteAlbum(_ collection: MusicCollection) {
+        guard !collection.remoteID.isEmpty, let client else {
+            message = NavidromeError.notConnected.localizedDescription
+            return
+        }
+        offlineCache.cacheAlbum(collection, tracks: tracks(in: collection), client: client)
+    }
+
+    func cancelRemoteAlbumCache() {
+        offlineCache.cancelDownload()
+    }
+
+    func removeRemoteAlbumCache(_ collection: MusicCollection) {
+        offlineCache.removeAlbum(collection, tracks: tracks(in: collection))
+    }
+
+    func clearAllRemoteCache() {
+        offlineCache.clearAll()
+    }
+
+    private func scrobbleIfRemote(_ track: Track) {
+        guard let remote = track.remote, let client else { return }
+        Task {
+            try? await client.scrobble(songID: remote.songID, submission: true)
+        }
+    }
+
+    func playFlipSound(isLanding: Bool) {
+        guard transportFeedbackActive else { return }
+        try? transportSound.play(isLanding ? .playLatch : .trackStep)
+    }
+
     func cancelTransportFeedback() {
         transportCuePolicy.cancel()
         transportSound.stop()
+        windingSound.stop(playReleaseClick: false)
     }
 
     private func reconcileTransportFeedback(_ snapshot: PlaybackSnapshot) {
@@ -367,7 +456,12 @@ final class OneTapeMusicStore: ObservableObject {
     private func apply(_ catalog: NavidromeCatalog, client: NavidromeClient?, restorePlayback: Bool = false) {
         self.catalog = catalog; self.client = client; connection = catalog.connection
         artworks = [:]
+        lyricsService.clearRemoteCache()
+        let cache = self.offlineCache
         player.setRemoteTracks(catalog.tracks, streamURL: { remote in
+            if let localCached = cache.cachedFileURL(connectionID: remote.connectionID, songID: remote.songID) {
+                return localCached
+            }
             guard let client, remote.connectionID == catalog.connection.id else { throw NavidromeError.notConnected }
             return try client.streamURL(songID: remote.songID)
         }, restorePlayback: restorePlayback)

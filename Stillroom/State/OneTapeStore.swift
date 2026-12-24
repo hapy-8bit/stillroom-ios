@@ -11,8 +11,8 @@ final class OneTapeStore: ObservableObject {
     }
     @Published var appearance = OneTapeAppearance() {
         didSet {
-            do { try appearancePreferences.save(appearance) }
-            catch { appearanceNotice = "外观已用于当前预览，但设置未能保存。原有设置记录已保留。" }
+            guard appearance != oldValue else { return }
+            scheduleAppearanceSave()
         }
     }
     @Published var appearanceNotice: String?
@@ -23,6 +23,8 @@ final class OneTapeStore: ObservableObject {
         }
     }
     private var idleTask: Task<Void, Never>?
+    private var appearanceSaveTask: Task<Void, Never>?
+    private var hasPendingAppearanceSave = false
     private let screenAwake = OneTapeScreenAwakeService()
     private var isActive = false
     private let appearancePreferences: OneTapeAppearancePreferences
@@ -50,31 +52,45 @@ final class OneTapeStore: ObservableObject {
     }
 
     func toggleMenu() {
+        screenAwake.noteUserInteraction()
         presentation.toggleMenu()
         scheduleIdle()
     }
 
     func navigate(to destination: OneTapeDestination) {
+        screenAwake.noteUserInteraction()
         presentation.navigate(to: destination)
         scheduleIdle()
     }
 
     func toggleCustomization() {
+        screenAwake.noteUserInteraction()
         presentation.toggleCustomization()
         scheduleIdle()
     }
 
+    func openCustomization(tab: OneTapeCustomizationTab) {
+        screenAwake.noteUserInteraction()
+        customizationTab = tab
+        presentation.openCustomization()
+        scheduleIdle()
+    }
+
     func closeCustomization() {
+        screenAwake.noteUserInteraction()
+        flushPendingAppearanceSave()
         presentation.closeCustomization()
         scheduleIdle()
     }
 
     func present(_ panel: OneTapePanel) {
+        screenAwake.noteUserInteraction()
         presentation.present(panel)
         idleTask?.cancel()
     }
 
     func setGlassOpen(_ open: Bool) {
+        screenAwake.noteUserInteraction()
         guard appearance.glassOpen != open else { return }
         // Gesture samples stay in the leaf view. Commit/persist only the released
         // endpoint, sharing the same value with the customization glass picker.
@@ -82,11 +98,17 @@ final class OneTapeStore: ObservableObject {
     }
 
     func cycleScreen() {
+        screenAwake.noteUserInteraction()
         appearance.screenStyle = OneTapeScreenAvailability.nextStyle(after: appearance.screenStyle)
+    }
+
+    func noteUserInteraction() {
+        screenAwake.noteUserInteraction()
     }
 
     func suspend() {
         isActive = false
+        flushPendingAppearanceSave()
         screenAwake.update(enabled: keepAwake, active: false)
         idleTask?.cancel()
         idleTask = nil
@@ -116,5 +138,29 @@ final class OneTapeStore: ObservableObject {
         }
     }
 
-    deinit { idleTask?.cancel() }
+    private func scheduleAppearanceSave() {
+        hasPendingAppearanceSave = true
+        appearanceSaveTask?.cancel()
+        // Coalesce rapid carousel swipes so JSON encode + UserDefaults I/O never
+        // blocks scroll frames; flushed immediately on closeCustomization/suspend.
+        appearanceSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(260))
+            guard !Task.isCancelled else { return }
+            self?.flushPendingAppearanceSave()
+        }
+    }
+
+    private func flushPendingAppearanceSave() {
+        appearanceSaveTask?.cancel()
+        appearanceSaveTask = nil
+        guard hasPendingAppearanceSave else { return }
+        hasPendingAppearanceSave = false
+        do { try appearancePreferences.save(appearance) }
+        catch { appearanceNotice = "外观已用于当前预览，但设置未能保存。原有设置记录已保留。" }
+    }
+
+    deinit {
+        idleTask?.cancel()
+        appearanceSaveTask?.cancel()
+    }
 }

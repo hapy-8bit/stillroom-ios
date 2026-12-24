@@ -173,6 +173,78 @@ actor NavidromeClient {
         return data
     }
 
+    /// Downloads a single remote audio stream directly to disk with bounded memory.
+    func downloadStream(songID: String, to destination: URL) async throws -> Int64 {
+        let address = try url("stream", parameters: ["id": songID, "format": "raw"])
+        let (tempURL, response): (URL, URLResponse)
+        do {
+            (tempURL, response) = try await session.download(for: URLRequest(url: address))
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            if Task.isCancelled { throw CancellationError() }
+            throw NavidromeError.network
+        }
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        guard let http = response as? HTTPURLResponse else { throw NavidromeError.invalidResponse }
+        guard http.statusCode != 401, http.statusCode != 403 else { throw NavidromeError.rejected }
+        guard http.statusCode == 200 else { throw NavidromeError.server(http.statusCode) }
+        let fileSize = (try? tempURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard fileSize > 0, Int64(fileSize) <= ImportBatchLimits.maxAudioFileBytes else {
+            throw NavidromeError.tooLarge
+        }
+        let fm = FileManager.default
+        try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if fm.fileExists(atPath: destination.path) {
+            try fm.removeItem(at: destination)
+        }
+        try fm.moveItem(at: tempURL, to: destination)
+        return Int64(fileSize)
+    }
+
+    /// Fetches OpenSubsonic synced/unsynced lyrics first, falling back to classic `getLyrics`.
+    func fetchLyrics(songID: String, artist: String, title: String) async throws -> String? {
+        if let response = try? await json("getLyricsBySongId", parameters: ["id": songID]),
+           let list = response.lyricsList?.structuredLyrics, !list.isEmpty {
+            if let synced = list.first(where: { $0.synced == true && !($0.line?.isEmpty ?? true) }),
+               let lines = synced.line {
+                let lrc = lines.compactMap { entry -> String? in
+                    guard let startMs = entry.start else { return nil }
+                    let text = (entry.value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    let totalCs = max(0, startMs / 10)
+                    let mins = totalCs / 6000
+                    let secs = (totalCs % 6000) / 100
+                    let cs = totalCs % 100
+                    return String(format: "[%02d:%02d.%02d]%@", mins, secs, cs, text)
+                }.joined(separator: "\n")
+                if !lrc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return lrc }
+            }
+            if let plain = list.first(where: { !($0.line?.isEmpty ?? true) }), let lines = plain.line {
+                let text = lines.compactMap(\.value).joined(separator: "\n")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty { return text }
+            }
+        }
+        let response = try await json("getLyrics", parameters: ["artist": artist, "title": title])
+        let raw = response.lyrics?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return raw.isEmpty ? nil : raw
+    }
+
+    func star(songID: String) async throws {
+        _ = try await json("star", parameters: ["id": songID])
+    }
+
+    func unstar(songID: String) async throws {
+        _ = try await json("unstar", parameters: ["id": songID])
+    }
+
+    func scrobble(songID: String, submission: Bool = true) async throws {
+        _ = try await json("scrobble", parameters: [
+            "id": songID,
+            "submission": submission ? "true" : "false"
+        ])
+    }
+
     private func json(_ endpoint: String, parameters: [String: String] = [:]) async throws -> SubsonicResponse {
         let (data, _) = try await request(endpoint, parameters: parameters, limit: 8 * 1_024 * 1_024)
         let envelope: SubsonicEnvelope

@@ -7,6 +7,7 @@ struct OneTapeBrandPrint: View {
     var cassetteReadout: OneTapeCassetteReadout = .empty
     var customPrint: OneTapeResolvedPrint? = nil
     var tilt: CGSize = OneTapeTiltMonitor.restingTilt
+    var side: OneTapeCassetteSide = .a
 
     @ViewBuilder var body: some View {
         legacyBody
@@ -21,8 +22,12 @@ struct OneTapeBrandPrint: View {
             if appearance.tapeFoilStyle != nil {
                 OneTapeHoloFoilOverlay(appearance: appearance, tilt: tilt)
             }
-            if appearance.trackListEnabled {
-                OneTapeTrackListPrint(appearance: appearance, readout: cassetteReadout)
+            if side == .b {
+                // Reverse face of the physical cassette always prints Side B's
+                // track list directly around the spinning twin reels.
+                OneTapeTrackListPrint(appearance: appearance, readout: cassetteReadout, side: .b)
+            } else if appearance.trackListEnabled {
+                OneTapeTrackListPrint(appearance: appearance, readout: cassetteReadout, side: .a)
             } else if appearance.isBrandPrintVisible {
                 Text("A")
                     .font(.system(size: 21, weight: .light, design: .serif))
@@ -57,10 +62,12 @@ struct OneTapeBrandPrint: View {
                 lettering("A SIDE FOR EVERY DAY", size: 7.5, tracking: 0.9, x: 131, y: 292)
                 lettering("PRESS PLAY · STAY A WHILE", size: 7.5, tracking: 0.6, x: 121, y: 292)
             }
-            if let customPrint {
-                OneTapeCustomPrintLayer(resolvedPrint: customPrint, tapeStyle: appearance.tapeStyle)
-            } else if appearance.doodleStyle != .none {
-                OneTapeDoodleArtwork(appearance: appearance)
+            if side == .a {
+                if let customPrint {
+                    OneTapeCustomPrintLayer(resolvedPrint: customPrint, tapeStyle: appearance.tapeStyle)
+                } else if appearance.doodleStyle != .none {
+                    OneTapeDoodleArtwork(appearance: appearance)
+                }
             }
         }
         .foregroundStyle(ink)
@@ -91,6 +98,7 @@ struct OneTapeLiveBrandPrint: View {
     let appearance: OneTapeAppearance
     var cassetteReadout: OneTapeCassetteReadout = .empty
     var customPrint: OneTapeResolvedPrint? = nil
+    var side: OneTapeCassetteSide = .a
     @ObservedObject var tiltMonitor: OneTapeTiltMonitor
 
     var body: some View {
@@ -98,7 +106,8 @@ struct OneTapeLiveBrandPrint: View {
             appearance: appearance,
             cassetteReadout: cassetteReadout,
             customPrint: customPrint,
-            tilt: tiltMonitor.tilt
+            tilt: tiltMonitor.tilt,
+            side: side
         )
     }
 }

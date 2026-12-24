@@ -15,13 +15,15 @@ struct OneTapeReelMotion<Content: View>: View {
     @ViewBuilder let content: (OneTapeReelKinematics.Frame) -> Content
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var thermalPolicy = OneTapeThermalPolicy.shared
     @State private var motion = OneTapeReelKinematics()
 
     private var desiredRate: Double { scenePhase == .active && !reduceMotion ? rate : 0 }
     private var input: Input { Input(rate: desiredRate, progress: progress, layout: layout) }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 60, paused: motion.rate == 0)) { _ in
+        let interval = thermalPolicy.reelFrameInterval(rate: motion.rate)
+        TimelineView(.animation(minimumInterval: interval, paused: motion.rate == 0)) { _ in
             content(motion.frame(at: ProcessInfo.processInfo.systemUptime))
         }
         .onAppear { update() }

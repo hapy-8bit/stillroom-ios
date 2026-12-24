@@ -1,56 +1,36 @@
 import Foundation
 
-/// Unified 5-family screen taxonomy aligned with Cassette 1.0.5's reflective
-/// monochrome LCD displays. Domain owns classification and availability only.
+/// Unified 2-family screen taxonomy pairing the classic reflective pixel readout
+/// with five zero-bitmap obsidian dark-glass precision vector instruments.
 enum OneTapeScreenCategory: String, CaseIterable, Identifiable, Sendable {
-    case instrument
-    case fluid
-    case physics
-    case sandArt
-    case character
+    case readout
+    case obsidian
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .instrument: "读数仪表"
-        case .fluid: "流体波纹"
-        case .physics: "物理粒子"
-        case .sandArt: "曲目沙画"
-        case .character: "角色"
+        case .readout: "经典读数"
+        case .obsidian: "暗底精密屏"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .instrument: "像素读数与真实音频波形"
-        case .fluid: "单色黑液与波纹介质"
-        case .physics: "声学驻波与物理场图案"
-        case .sandArt: "歌名与封面的细沙重构"
-        case .character: "随音乐律动与打盹的角色"
+        case .readout: "原版浅灰反射像素屏"
+        case .obsidian: "黑曜石玻璃 · 零位图真实声学矢量"
         }
     }
 
-    /// Complete planned catalog per family (all unified on the reflective LCD substrate).
     var allStyles: [OneTapeAppearance.ScreenStyle] {
         switch self {
-        case .instrument: [.lcd, .oscilloscope, .meters, .waterfall]
-        case .fluid: [.fluid, .water, .ink, .smoke]
-        case .physics: [.sand, .dunes, .iron, .growth, .harmonograph]
-        case .sandArt: [.name, .cover]
-        case .character: [.fox]
+        case .readout: [.lcd]
+        case .obsidian: [.meters, .waterfall, .dunes, .oscilloscope, .name]
         }
     }
 
-    /// Active GPU-accelerated reflective LCD catalog across all 5 screen families.
     var activeStyles: [OneTapeAppearance.ScreenStyle] {
-        switch self {
-        case .instrument: [.lcd, .oscilloscope]
-        case .fluid: [.fluid, .water]
-        case .physics: [.sand, .dunes, .iron]
-        case .sandArt: [.name]
-        case .character: [.fox]
-        }
+        allStyles
     }
 }
 

@@ -6,6 +6,7 @@ struct OneTapeSourcesView: View {
     let connection: NavidromeConnection?
     let albumCount: Int
     let trackCount: Int
+    var offlineCacheBytes: Int64 = 0
     let isLoading: Bool
     let isDisconnecting: Bool
     let progressText: String
@@ -16,6 +17,7 @@ struct OneTapeSourcesView: View {
     let onCancel: () -> Void
     let onLocal: () -> Void
     let onOpenLibrary: () -> Void
+    var onClearOfflineCache: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -23,22 +25,37 @@ struct OneTapeSourcesView: View {
             List {
                 Section {
                     Button(action: onLocal) {
-                        sourceRow("本地音乐", subtitle: "从“文件”选择音乐", icon: "folder")
+                        sourceRow(
+                            "本地音乐",
+                            subtitle: "自动带入内嵌/目录封面与相册配图",
+                            meta: "单批最多 \(ImportBatchLimits.maxFilesPerBatch) 项 · 4 GB · 支持文件夹整张导入",
+                            icon: "folder.badge.plus",
+                            accent: Color(red: 0.94, green: 0.48, blue: 0.20)
+                        )
                     }
                     .accessibilityIdentifier("source.local")
                     .disabled(isLoading)
                     NavigationLink {
                         OneTapeServerForm(connection: connection, albumCount: albumCount,
-                            trackCount: trackCount, isLoading: isLoading, isDisconnecting: isDisconnecting, progressText: progressText,
+                            trackCount: trackCount, offlineCacheBytes: offlineCacheBytes,
+                            isLoading: isLoading, isDisconnecting: isDisconnecting, progressText: progressText,
                             message: message, onConnect: onConnect, onRefresh: onRefresh,
-                            onDisconnect: onDisconnect, onCancel: onCancel, onOpenLibrary: onOpenLibrary)
+                            onDisconnect: onDisconnect, onCancel: onCancel, onOpenLibrary: onOpenLibrary,
+                            onClearOfflineCache: onClearOfflineCache)
                     } label: {
-                        sourceRow("Navidrome", subtitle: connection?.baseURL.host ?? "连接你的音乐服务器",
-                                  icon: "server.rack")
+                        sourceRow(
+                            "Navidrome",
+                            subtitle: connection?.baseURL.host ?? "连接你的自建音乐服务器",
+                            meta: connection == nil
+                                ? "Subsonic API · 自动同步远端专辑与封面"
+                                : "已连接 · \(albumCount) 张专辑 · \(trackCount) 首音乐",
+                            icon: "server.rack",
+                            accent: connection == nil ? Color(white: 0.78) : Color.green
+                        )
                     }
                     .accessibilityIdentifier("source.navidrome")
                 } footer: {
-                    Text("你的音乐，装进一盘磁带。")
+                    Text("本地导入支持整张专辑文件夹自动识别 cover／folder／front／封面 图，预览页也可直接从相册选专辑封面；服务器音乐保留在远端流式播放。")
                 }
             }
             .scrollContentBackground(.hidden)
@@ -56,12 +73,18 @@ struct OneTapeSourcesView: View {
         .preferredColorScheme(.dark)
     }
 
-    private func sourceRow(_ title: String, subtitle: String, icon: String) -> some View {
+    private func sourceRow(_ title: String, subtitle: String, meta: String, icon: String, accent: Color) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: icon).font(.system(size: 24)).frame(width: 32)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).foregroundStyle(.primary)
+            Image(systemName: icon)
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(accent)
+                .frame(width: 42, height: 42)
+                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 11))
+                .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Color.white.opacity(0.09), lineWidth: 1))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline).foregroundStyle(.primary)
                 Text(subtitle).font(.footnote).foregroundStyle(.secondary)
+                Text(meta).font(.caption2).foregroundStyle(.white.opacity(0.45))
             }
             Spacer()
         }.padding(.vertical, 8)
@@ -72,6 +95,7 @@ private struct OneTapeServerForm: View {
     let connection: NavidromeConnection?
     let albumCount: Int
     let trackCount: Int
+    var offlineCacheBytes: Int64 = 0
     let isLoading: Bool
     let isDisconnecting: Bool
     let progressText: String
@@ -81,6 +105,7 @@ private struct OneTapeServerForm: View {
     let onDisconnect: () -> Void
     let onCancel: () -> Void
     let onOpenLibrary: () -> Void
+    var onClearOfflineCache: () -> Void = {}
     @State private var address = ""
     @State private var username = ""
     @State private var password = ""
@@ -123,6 +148,17 @@ private struct OneTapeServerForm: View {
                         .accessibilityIdentifier("navidrome.openLibrary")
                     Button("刷新音乐库", action: onRefresh).disabled(isLoading)
                         .accessibilityIdentifier("navidrome.refresh")
+                    if offlineCacheBytes > 0 {
+                        HStack {
+                            Text("离线磁带缓存")
+                            Spacer()
+                            Text(ByteCountFormatter.string(fromByteCount: offlineCacheBytes, countStyle: .file))
+                                .foregroundStyle(.secondary)
+                        }
+                        Button("清理全部离线缓存", role: .destructive, action: onClearOfflineCache)
+                            .disabled(isLoading)
+                            .accessibilityIdentifier("navidrome.clearOfflineCache")
+                    }
                     Button("断开此设备的连接", role: .destructive) { confirmingDisconnect = true }
                         .disabled(isLoading)
                         .accessibilityIdentifier("navidrome.disconnect")

@@ -25,8 +25,8 @@ enum OneTapeBodyCategory: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .classic: "经典壳体、随曲与喷漆"
         case .foil: "拉丝薄膜干涉与镜球光效"
-        case .tech: "暗黑电路与透明机械结构"
-        case .industrial: "铣槽导轨与 CNC 精工面板"
+        case .tech: "荧光电路、律动 LED 与透明机械"
+        case .industrial: "实心铜、精工铣槽与 CNC 面板"
         case .tactile: "哑光迷彩、织布与贴纸拼贴"
         }
     }
@@ -39,8 +39,8 @@ enum OneTapeBodyCategory: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .classic: []
         case .foil: [.holoFoil, .silverFoil, .disco]
-        case .tech: [.circuitGlow, .seeThrough]
-        case .industrial: [.greyTracks, .cleanPlates]
+        case .tech: [.circuitGlow, .darkGlow, .mintGlow, .seeThrough]
+        case .industrial: [.copper, .copperDark, .greyTracks, .cleanPlates]
         case .tactile: [.camoStealth, .camoDigital, .linen, .stickerBomb]
         }
     }
@@ -63,13 +63,14 @@ enum OneTapeBodyMaterial: String, Codable, CaseIterable, Identifiable, Sendable 
     case frostedGlass, smokedGlass, brushedAluminum, darkTitanium
     case holoFoil, silverFoil, circuitGlow, linen, disco
     case seeThrough, camoDigital, camoStealth, stickerBomb, greyTracks, cleanPlates
+    case copper, copperDark, darkGlow, mintGlow
 
     var id: String { rawValue }
 
     static let cassetteOriginals: [Self] = [
         .holoFoil, .silverFoil, .disco,
-        .circuitGlow, .seeThrough,
-        .greyTracks, .cleanPlates,
+        .circuitGlow, .darkGlow, .mintGlow, .seeThrough,
+        .copper, .copperDark, .greyTracks, .cleanPlates,
         .camoStealth, .camoDigital, .linen, .stickerBomb
     ]
 
@@ -84,9 +85,9 @@ enum OneTapeBodyMaterial: String, Codable, CaseIterable, Identifiable, Sendable 
         switch self {
         case .holoFoil, .silverFoil, .disco:
             return .foil
-        case .circuitGlow, .seeThrough:
+        case .circuitGlow, .darkGlow, .mintGlow, .seeThrough:
             return .tech
-        case .greyTracks, .cleanPlates:
+        case .copper, .copperDark, .greyTracks, .cleanPlates:
             return .industrial
         case .camoStealth, .camoDigital, .linen, .stickerBomb:
             return .tactile
@@ -105,9 +106,11 @@ enum OneTapeBodyMaterial: String, Codable, CaseIterable, Identifiable, Sendable 
 
     var isDarkShell: Bool {
         switch self {
-        case .circuitGlow, .camoStealth, .seeThrough, .disco, .stickerBomb, .smokedGlass, .darkTitanium:
+        case .circuitGlow, .darkGlow, .mintGlow, .copperDark,
+             .camoStealth, .seeThrough, .disco, .stickerBomb, .smokedGlass, .darkTitanium:
             return true
-        case .holoFoil, .silverFoil, .greyTracks, .cleanPlates, .camoDigital, .linen, .frostedGlass, .brushedAluminum:
+        case .copper, .holoFoil, .silverFoil, .greyTracks, .cleanPlates,
+             .camoDigital, .linen, .frostedGlass, .brushedAluminum:
             return false
         }
     }
@@ -115,8 +118,11 @@ enum OneTapeBodyMaterial: String, Codable, CaseIterable, Identifiable, Sendable 
     var isGlass: Bool { self == .frostedGlass || self == .smokedGlass || self == .seeThrough }
     var isFoil: Bool { self == .holoFoil || self == .silverFoil }
     var usesTilt: Bool { !isRetiredLegacy }
-    var usesAudio: Bool { self == .circuitGlow || self == .disco }
-    var usesLiveAnimation: Bool { self == .circuitGlow || self == .disco || self == .seeThrough }
+    var usesAudio: Bool {
+        self == .circuitGlow || self == .disco || self == .copper
+            || self == .copperDark || self == .darkGlow || self == .mintGlow
+    }
+    var usesLiveAnimation: Bool { usesAudio || self == .seeThrough }
 
     var title: String {
         switch self {
@@ -135,6 +141,10 @@ enum OneTapeBodyMaterial: String, Codable, CaseIterable, Identifiable, Sendable 
         case .stickerBomb: "贴纸拼贴"
         case .greyTracks: "灰轨纹理"
         case .cleanPlates: "极简面板"
+        case .copper: "暖铜"
+        case .copperDark: "暗铜"
+        case .darkGlow: "暗光"
+        case .mintGlow: "薄荷光"
         }
     }
 
@@ -157,6 +167,10 @@ enum OneTapeBodyMaterial: String, Codable, CaseIterable, Identifiable, Sendable 
         case .stickerBomb: base = RGB(0.16, 0.165, 0.175)
         case .greyTracks: base = RGB(0.87, 0.86, 0.82)
         case .cleanPlates: base = RGB(0.42, 0.43, 0.445)
+        case .copper: base = RGB(0.68, 0.41, 0.27)
+        case .copperDark: base = RGB(0.20, 0.12, 0.088)
+        case .darkGlow: base = RGB(0.068, 0.072, 0.080)
+        case .mintGlow: base = RGB(0.078, 0.105, 0.104)
         }
 
         // Grounded hardware key tones matching Cassette 1.0.5's physical contrast.
@@ -185,8 +199,10 @@ enum OneTapeBodyMaterial: String, Codable, CaseIterable, Identifiable, Sendable 
         switch self {
         case .holoFoil, .silverFoil, .disco:
             lcd = RGB(0.86, 0.88, 0.90)
-        case .circuitGlow, .seeThrough:
+        case .circuitGlow, .seeThrough, .darkGlow, .mintGlow:
             lcd = RGB(0.82, 0.83, 0.80)
+        case .copper, .copperDark:
+            lcd = RGB(0.86, 0.83, 0.78)
         case .greyTracks, .linen:
             lcd = RGB(0.86, 0.85, 0.81)
         case .cleanPlates, .camoDigital:

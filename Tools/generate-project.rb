@@ -59,6 +59,7 @@ end
 
 widget_shared_sources = [
   'Stillroom/Domain/OneTapeWidgetSnapshot.swift',
+  'Stillroom/Domain/OneTapeLiveActivityAttributes.swift',
   'Stillroom/Services/OneTapeWidgetSharedStore.swift',
   'Stillroom/Services/OneTapeWidgetIntents.swift',
   'Stillroom/Features/OneTape/Widget/OneTapeWidgetCassetteView.swift',

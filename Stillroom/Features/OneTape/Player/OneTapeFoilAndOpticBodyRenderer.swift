@@ -56,6 +56,22 @@ enum OneTapeFoilAndOpticBodyRenderer {
                 texture0: internals
             )
             .frame(width: 393, height: 852)
+        case .copper:
+            OneTapeMetalBodyView(
+                program: .copper, tilt: tilt, energy: energy, animatePulse: animatePulse
+            ).frame(width: 393, height: 852)
+        case .copperDark:
+            OneTapeMetalBodyView(
+                program: .copperDark, tilt: tilt, energy: energy, animatePulse: animatePulse
+            ).frame(width: 393, height: 852)
+        case .darkGlow:
+            OneTapeMetalBodyView(
+                program: .darkGlow, tilt: tilt, energy: energy, animatePulse: animatePulse
+            ).frame(width: 393, height: 852)
+        case .mintGlow:
+            OneTapeMetalBodyView(
+                program: .mintGlow, tilt: tilt, energy: energy, animatePulse: animatePulse
+            ).frame(width: 393, height: 852)
         default:
             material.palette().shell.materialColor
                 .frame(width: 393, height: 852)
@@ -107,6 +123,22 @@ enum OneTapeFoilAndOpticBodyRenderer {
                 pixelSize: size,
                 uniforms: uniforms,
                 texture0: OneTapeSeeThroughBaker.internalsTexture()
+            )
+        case .copper:
+            return OneTapeBodyMetalEngine.shared.cachedSnapshot(
+                key: "preview.copper.v1", program: .copper, pixelSize: size, uniforms: uniforms
+            )
+        case .copperDark:
+            return OneTapeBodyMetalEngine.shared.cachedSnapshot(
+                key: "preview.copperDark.v1", program: .copperDark, pixelSize: size, uniforms: uniforms
+            )
+        case .darkGlow:
+            return OneTapeBodyMetalEngine.shared.cachedSnapshot(
+                key: "preview.darkGlow.v1", program: .darkGlow, pixelSize: size, uniforms: uniforms
+            )
+        case .mintGlow:
+            return OneTapeBodyMetalEngine.shared.cachedSnapshot(
+                key: "preview.mintGlow.v1", program: .mintGlow, pixelSize: size, uniforms: uniforms
             )
         default:
             return nil

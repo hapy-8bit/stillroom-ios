@@ -88,9 +88,13 @@ final class PlayerStore: ObservableObject {
     let visualization = AudioVisualizationSignal()
     private let mediaSession = SystemMediaSession()
     private(set) var loadedID: String?
+    private var preloadedID: String?
+    private var prewarmTask: Task<Void, Never>?
     private var messageTask: Task<Void, Never>?
     private var importStopRequested = false
     private var remoteURL: ((RemoteTrackReference) throws -> URL)?
+    /// Optional hook notified when a track completes naturally (used for Navidrome scrobbling).
+    var onTrackCompletedNaturally: ((Track) -> Void)?
     private(set) lazy var windingController = OneTapeWindingController(
         read: { [weak self] in
             guard let self, let track = self.currentTrack else { return nil }
@@ -102,10 +106,7 @@ final class PlayerStore: ObservableObject {
             self.selectionRevision += 1
             self.restoredPosition = 0
             self.queueFinished = false
-            if self.loadedID == nil {
-                try self.audio.load(self.audioURL(for: self.current), durationHint: self.current.duration)
-                self.loadedID = self.current.id
-            }
+            try self.ensureLoaded(for: self.current, applyRestoredPosition: false)
             self.audio.pause()
         }, seek: { [weak self] in self?.audio.seek($0) },
         resumePlayback: { [weak self] in self?.play() }
@@ -116,10 +117,7 @@ final class PlayerStore: ObservableObject {
             return .init(trackID: track.id, selectionRevision: self.selectionRevision)
         }, prepare: { [weak self] in
             guard let self, let track = self.currentTrack else { throw LibraryError.missingAudio }
-            if self.loadedID != track.id {
-                try self.audio.load(self.audioURL(for: track), durationHint: track.duration)
-                self.loadedID = track.id
-            }
+            try self.ensureLoaded(for: track, applyRestoredPosition: false)
             self.audio.pause()
         }, onRateChange: { [weak self] in self?.tapeTrackMotionRate = $0 },
         resumePlayback: { [weak self] in self?.play() }
@@ -183,6 +181,7 @@ final class PlayerStore: ObservableObject {
             guard let self, !self.windingController.isWinding,
                   !self.trackWindupController.isActive else { return }
             self.completeListeningSession()
+            if let finished = self.currentTrack { self.onTrackCompletedNaturally?(finished) }
             self.skip(1, automatic: true)
         }
         audio.onError = { [weak self] text in
@@ -247,6 +246,7 @@ final class PlayerStore: ObservableObject {
                 lyrics = Lyrics.parse(current.lyrics)
             }
             libraryReady = true
+            prewarmCurrentTrack()
         } catch { notice("曲库或续听记录未能读取，原文件保留：" + error.localizedDescription) }
     }
 
@@ -264,17 +264,19 @@ final class PlayerStore: ObservableObject {
             flushListeningLedger()
             recordTransition = transition ?? (current.albumKey == track.albumKey ? .relocate : .replace)
             selectionRevision += 1; restoredPosition = 0
-            loadedID = nil
+            loadedID = nil; preloadedID = nil; prewarmTask?.cancel(); prewarmTask = nil
             audio.stop()
             current = track
             lyrics = Lyrics.parse(track.lyrics)
         }
         if autoplay { play() }
+        else { schedulePrewarmCurrentTrack() }
         rememberPlayback()
     }
 
     func play() {
         cancelWinding()
+        prewarmTask?.cancel(); prewarmTask = nil
         guard currentTrack != nil else { return }
         if let session = craftedSession {
             if session.phase == .awaitingFlip { flipCraftedSide(); return }
@@ -284,16 +286,11 @@ final class PlayerStore: ObservableObject {
             queueFinished = false; seek(0); choose(first, autoplay: true); return
         }
         do {
-            if loadedID != current.id {
-                let url = try audioURL(for: current)
-                let resume = restoredPosition
-                try audio.load(url, durationHint: current.duration)
-                loadedID = current.id; restoredPosition = 0
-                if resume > 0 { audio.seek(resume) }
-            }
+            try ensureLoaded(for: current, applyRestoredPosition: true)
             try audio.play()
         } catch {
             loadedID = nil
+            preloadedID = nil
             audio.stop()
             notice("无法播放：" + error.localizedDescription)
         }
@@ -309,18 +306,14 @@ final class PlayerStore: ObservableObject {
     func toggle() { isPlaying || snapshot.isPreparing ? pause() : play() }
     func seek(_ seconds: Double) {
         cancelWinding()
+        prewarmTask?.cancel(); prewarmTask = nil
         guard currentTrack != nil else { return }
         guard craftedSession?.phase == nil || craftedSession?.phase == .listening else { return }
         noteListeningSeek()
         recordTransition = .relocate; selectionRevision += 1; restoredPosition = 0; queueFinished = false
-        if loadedID == nil {
-            // Seeking before first play prepares the same engine without starting audio.
-            do {
-                let url = try audioURL(for: current)
-                try audio.load(url, durationHint: current.duration)
-                loadedID = current.id
-            } catch { notice(error.localizedDescription); return }
-        }
+        do {
+            try ensureLoaded(for: current, applyRestoredPosition: false)
+        } catch { notice(error.localizedDescription); return }
         audio.seek(seconds); rememberPlayback()
     }
     func stop() { pause(); seek(0) }
@@ -412,7 +405,7 @@ final class PlayerStore: ObservableObject {
         }
         // A new edition needs a fresh decoder identity even if its first track equals current.
         // Otherwise a previously enqueued completion could finish the newly restarted first side.
-        audio.stop(); loadedID = nil; restoredPosition = 0
+        audio.stop(); loadedID = nil; preloadedID = nil; prewarmTask?.cancel(); prewarmTask = nil; restoredPosition = 0
         craftedSession = CraftListeningSession(record: record)
         queue.restore(ids: record.sideA, original: record.sideA, shuffled: false, repeatMode: .off)
         choose(first, autoplay: false, transition: .replace, preserveCraftedSession: true)
@@ -450,7 +443,7 @@ final class PlayerStore: ObservableObject {
         switch outcome {
         case .track(let id, _):
             guard let track = tracks.first(where: { $0.id == id }) else { pause(); notice("这首歌曲暂不可用，请重新检查曲库。"); return }
-            if id == current.id && !automatic { audio.stop(); loadedID = nil; restoredPosition = 0 }
+            if id == current.id && !automatic { audio.stop(); loadedID = nil; preloadedID = nil; prewarmTask?.cancel(); prewarmTask = nil; restoredPosition = 0 }
             queue.restore(ids: session.sideIDs, original: session.sideIDs, shuffled: false, repeatMode: .off)
             choose(track, autoplay: false, transition: .relocate, preserveCraftedSession: true)
             seek(0); queueTitle = session.record.title + " · " + session.side.label
@@ -618,7 +611,7 @@ final class PlayerStore: ObservableObject {
         if let selected = currentTrack, let updated = tracks.first(where: { $0.id == selected.id }) {
             current = updated
         } else {
-            audio.stop(); loadedID = nil; restoredPosition = 0
+            audio.stop(); loadedID = nil; preloadedID = nil; prewarmTask?.cancel(); prewarmTask = nil; restoredPosition = 0
             mediaSession.clear()
             currentTrack = tracks.first
             lyrics = Lyrics.parse(currentTrack?.lyrics ?? "")
@@ -635,6 +628,7 @@ final class PlayerStore: ObservableObject {
             do {
                 if let saved = try bookmarkStore.restore(available: available),
                    let target = tracks.first(where: { $0.id == saved.trackID }), target.remote != nil {
+                    if preloadedID != target.id { preloadedID = nil }
                     current = target; lyrics = Lyrics.parse(target.lyrics)
                     restoredPosition = target.duration > 0 ? MediaTime.clamped(saved.position, duration: target.duration) : saved.position
                     snapshot = PlaybackSnapshot(position: restoredPosition, duration: target.duration)
@@ -645,6 +639,7 @@ final class PlayerStore: ObservableObject {
             } catch { notice("续听记录未能读取，曲库仍可正常使用。") }
         }
         reloadArtworks()
+        if loadedID == nil { prewarmCurrentTrack() }
     }
 
     func setRemoteArtwork(_ image: UIImage, for trackIDs: [String]) {
@@ -652,6 +647,92 @@ final class PlayerStore: ObservableObject {
         if let currentTrack, trackIDs.contains(currentTrack.id), loadedID != nil {
             mediaSession.update(track: currentTrack, snapshot: snapshot, artwork: image)
         }
+    }
+
+    func setVisualizationDemand(_ needed: Bool) {
+        audio.setVisualizationDemand(needed)
+    }
+
+    /// Called on Play key touch-down so session activation and any missing preload
+    /// overlap finger contact time without starting audible playback.
+    func warmForUpcomingPlay() {
+        guard !isPlaying, !snapshot.isPreparing, currentTrack != nil else { return }
+        prewarmTask?.cancel(); prewarmTask = nil
+        if loadedID == nil, (preloadedID != current.id || !audio.canPlayCurrentItem) {
+            prewarmCurrentTrack()
+        }
+        audio.warmForUpcomingPlay()
+    }
+
+    /// Re-primes a parked or idle remote stream on foreground return so the next
+    /// Play tap does not wait on a cold TCP/TLS handshake or HTTP bookmark seek.
+    func prepareForForeground() {
+        guard !isPlaying, !snapshot.isPreparing, let track = currentTrack else { return }
+        if loadedID == nil {
+            if preloadedID != track.id || !audio.canPlayCurrentItem || audio.isRemoteBufferStale {
+                preloadedID = nil
+                prewarmCurrentTrack()
+            }
+        } else if loadedID == track.id, !audio.canPlayCurrentItem || audio.isRemoteBufferStale {
+            let resume = position
+            loadedID = nil
+            preloadedID = nil
+            restoredPosition = resume
+            prewarmCurrentTrack()
+        }
+    }
+
+    private func ensureLoaded(for track: Track, applyRestoredPosition: Bool) throws {
+        prewarmTask?.cancel(); prewarmTask = nil
+        if loadedID == track.id, audio.canPlayCurrentItem { return }
+        if preloadedID == track.id, audio.promotePreloaded() {
+            loadedID = track.id
+            preloadedID = nil
+            restoredPosition = 0
+            return
+        }
+        let resume = loadedID == track.id ? position : (applyRestoredPosition ? restoredPosition : 0)
+        preloadedID = nil
+        let url = try audioURL(for: track)
+        try audio.load(url, durationHint: track.duration, initialPosition: resume)
+        loadedID = track.id
+        restoredPosition = 0
+    }
+
+    private func schedulePrewarmCurrentTrack() {
+        prewarmTask?.cancel()
+        let revision = selectionRevision
+        let targetID = currentTrack?.id
+        prewarmTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(250)) }
+            catch { return }
+            guard !Task.isCancelled, let self,
+                  self.selectionRevision == revision,
+                  self.currentTrack?.id == targetID else { return }
+            self.prewarmTask = nil
+            self.prewarmCurrentTrack()
+        }
+    }
+
+    private func prewarmCurrentTrack() {
+        guard loadedID == nil, !queueFinished,
+              craftedSession?.phase == nil || craftedSession?.phase == .listening,
+              let track = currentTrack else { return }
+        if preloadedID == track.id, audio.canPlayCurrentItem, !audio.isRemoteBufferStale { return }
+        do {
+            let url = try audioURL(for: track)
+            try audio.preload(url, durationHint: track.duration, initialPosition: restoredPosition)
+            preloadedID = track.id
+        } catch {
+            // Silent pre-warming must never surface alerts or clear saved state;
+            // explicit user play/seek remains the sole error reporter.
+            preloadedID = nil
+        }
+    }
+
+    var currentLocalAudioURL: URL? {
+        guard let track = currentTrack, track.remote == nil else { return nil }
+        return try? audioURL(for: track)
     }
 
     private func audioURL(for track: Track) throws -> URL {

@@ -1,5 +1,9 @@
 import SwiftUI
 
+enum OneTapeCassetteSide: String, Sendable {
+    case a, b
+}
+
 /// Prints the loaded tape's track list directly onto the cassette shell in two
 /// horizontal label bands that avoid the reels, center window and bottom latch.
 /// Coordinates are authored in landscape 576×376.33 space, then rotated +90°
@@ -7,6 +11,7 @@ import SwiftUI
 struct OneTapeTrackListPrint: View {
     let appearance: OneTapeAppearance
     let readout: OneTapeCassetteReadout
+    var side: OneTapeCassetteSide = .a
 
     private var ink: Color {
         appearance.tapeStyle.usesLightInk
@@ -38,7 +43,8 @@ struct OneTapeTrackListPrint: View {
 
     private var landscapeSheet: some View {
         ZStack(alignment: .topLeading) {
-            // Top label band above spindle hubs (y: 28...118 in landscape shell).
+            // Top label band above spindle hubs (y: 34...122 in landscape shell),
+            // inset cleanly from the corner screw cutouts of OneTapeDoodleClassicMask.
             VStack(alignment: .leading, spacing: 5) {
                 headerRow
                 Rectangle().fill(ruleInk).frame(height: 0.75)
@@ -48,14 +54,14 @@ struct OneTapeTrackListPrint: View {
                     trackLines(upperTracks, maxLines: 4)
                 }
             }
-            .frame(width: 484, height: 88, alignment: .topLeading)
-            .position(x: 288, y: 74)
+            .frame(width: 448, height: 86, alignment: .topLeading)
+            .position(x: 288, y: 78)
 
             // Side micro-spec stamps flanking the left and right reels.
             VStack(alignment: .leading, spacing: 4) {
-                Text("A")
-                    .font(.system(size: 18, weight: .light, design: .serif))
-                    .foregroundStyle(ink.opacity(0.88))
+                Text(side == .a ? "A" : "B")
+                    .font(.system(size: side == .b ? 24 : 18, weight: side == .b ? .regular : .light, design: .serif))
+                    .foregroundStyle(side == .b ? Color(red: 0.90, green: 0.36, blue: 0.10) : ink.opacity(0.88))
                 Text("STEREO")
                     .font(.custom("GeistMono-Regular", fixedSize: 6.5))
                     .tracking(1.1)
@@ -84,8 +90,8 @@ struct OneTapeTrackListPrint: View {
             .frame(width: 68, alignment: .trailing)
             .position(x: 498, y: 172)
 
-            // Lower label band below reels and above the bottom trapezoidal latch.
-            VStack(alignment: .leading, spacing: 4) {
+            // Lower label band below reels and cleanly above the trapezoidal head ridge.
+            VStack(alignment: .leading, spacing: 3.5) {
                 if !lowerTracks.isEmpty {
                     trackLines(lowerTracks, maxLines: 2)
                 } else {
@@ -94,18 +100,18 @@ struct OneTapeTrackListPrint: View {
                 Rectangle().fill(ruleInk).frame(height: 0.65)
                 footerStrip
             }
-            .frame(width: 484, height: 48, alignment: .bottomLeading)
-            .position(x: 288, y: 254)
+            .frame(width: 448, height: 44, alignment: .bottomLeading)
+            .position(x: 288, y: 244)
         }
         .foregroundStyle(ink)
     }
 
     private var headerRow: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("SIDE A")
-                .font(.custom("GeistMono-Regular", fixedSize: 8.5))
-                .tracking(1.2)
-                .foregroundStyle(ink.opacity(0.92))
+            Text(side == .a ? "SIDE A" : "SIDE B")
+                .font(.custom("GeistMono-Regular", fixedSize: 9.5))
+                .tracking(1.3)
+                .foregroundStyle(side == .b ? Color(red: 0.90, green: 0.36, blue: 0.10) : ink.opacity(0.92))
             Text("·")
                 .font(.custom("GeistMono-Regular", fixedSize: 8.5))
                 .foregroundStyle(softInk)
@@ -146,17 +152,23 @@ struct OneTapeTrackListPrint: View {
         return String(format: "01/%02d", readout.trackCount)
     }
 
+    private var visibleSideEntries: [OneTapeCassetteReadout.TrackEntry] {
+        guard side == .b, readout.entries.count >= 2 else { return readout.entries }
+        let split = readout.entries.count / 2
+        return Array(readout.entries.dropFirst(split))
+    }
+
     private var upperTracks: [OneTapeCassetteReadout.TrackEntry] {
-        Array(readout.entries.prefix(12))
+        Array(visibleSideEntries.prefix(12))
     }
 
     private var lowerTracks: [OneTapeCassetteReadout.TrackEntry] {
-        guard readout.entries.count > 12 else { return [] }
-        return Array(readout.entries.dropFirst(12).prefix(8))
+        guard visibleSideEntries.count > 12 else { return [] }
+        return Array(visibleSideEntries.dropFirst(12).prefix(8))
     }
 
     private func trackLines(_ items: [OneTapeCassetteReadout.TrackEntry], maxLines: Int) -> some View {
-        let rows = packRows(items: items, maxLines: maxLines, maxCharsPerRow: 54)
+        let rows = packRows(items: items, maxLines: maxLines, maxCharsPerRow: 48)
         return VStack(alignment: .leading, spacing: 3.5) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: 10) {

@@ -87,6 +87,10 @@ final class OneTapeOpeningStore: ObservableObject {
         cancelSplash()
         isSplashVisible = false
         resetSplashVisuals()
+        if !isVisible {
+            feedbackPrepared = false
+            feedback.stop()
+        }
     }
 
     private func runSplash(reducedMotion: Bool) {

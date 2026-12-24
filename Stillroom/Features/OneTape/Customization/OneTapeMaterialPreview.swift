@@ -25,7 +25,8 @@ struct OneTapeMaterialPreview: View {
     private var gpuSnapshot: UIImage? {
         if let material = appearance.bodyMaterial {
             switch material {
-            case .holoFoil, .silverFoil, .disco, .circuitGlow, .seeThrough:
+            case .holoFoil, .silverFoil, .disco, .circuitGlow, .seeThrough,
+                 .copper, .copperDark, .darkGlow, .mintGlow:
                 return OneTapeFoilAndOpticBodyRenderer.previewSnapshot(
                     for: material, tilt: tilt, energy: energy, pulsePhase: pulsePhase
                 )

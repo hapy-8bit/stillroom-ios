@@ -24,23 +24,114 @@ struct OneTapePlayerFace: View {
     var onBeginWind: (Int) -> Void = { _ in }
     var onEndWind: (Bool) -> Void = { _ in }
     var onPlaybackMode: () -> Void = {}
+    var onPlayPressBegan: () -> Void = {}
+    var onQuickCustomise: (OneTapeCustomizationTab) -> Void = { _ in }
+    var isTapeFlipped: Bool = false
+    var customizingTab: OneTapeCustomizationTab? = nil
+    var safeAreaTop: CGFloat = 54
+    var onCustomisePartTap: (OneTapeCustomizationTab) -> Void = { _ in }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var windingDirection = 0
 
     private let canvas = CGSize(width: 393, height: 852)
     private var bodyReveal: Double { openingPose?.bodyReveal ?? 1 }
+    private var isCustomizing: Bool { customizingTab != nil }
+
+    private var cameraAnimation: Animation? {
+        reduceMotion ? nil : .spring(response: 0.44, dampingFraction: 0.86)
+    }
 
     var body: some View {
         GeometryReader { proxy in
             let scale = max(0.01, min(proxy.size.width / canvas.width,
                                       proxy.size.height / canvas.height))
+            let pose = OneTapeCustomiseCameraPose.resolve(
+                for: customizingTab,
+                windowSize: proxy.size,
+                safeTop: safeAreaTop
+            )
+            let stageHeight = proxy.size.height * OneTapeCustomiseCameraPose.stageHeightFraction
+
             ZStack {
+                Color.black
                 OneTapeBodyFinish(appearance: appearance, artworkColor: artworkColor).backdrop
-                    .opacity(bodyReveal)
+                    .opacity(isCustomizing ? 0 : bodyReveal)
+                    .animation(cameraAnimation, value: isCustomizing)
+
+                // Render the floating drop shadow on an independent solid rounded
+                // silhouette behind `face` so CoreAnimation never offscreen-blurs
+                // the live Metal body + spinning reels + LCD every frame.
+                if isCustomizing && customizingTab == .body {
+                    RoundedRectangle(cornerRadius: 59, style: .continuous)
+                        .fill(Color.black)
+                        .frame(width: canvas.width, height: canvas.height)
+                        .shadow(color: .black.opacity(0.65), radius: 24, y: 12)
+                        .scaleEffect(scale * pose.scale)
+                        .position(
+                            x: proxy.size.width / 2 + pose.offsetX,
+                            y: proxy.size.height / 2 + pose.offsetY
+                        )
+                        .allowsHitTesting(false)
+                        .animation(cameraAnimation, value: pose)
+                }
+
                 face(scale: scale, windowSize: proxy.size)
+                    .overlay {
+                        if let activeTab = customizingTab {
+                            OneTapeCanvasCustomiseHotspots(
+                                activeTab: activeTab,
+                                reducedMotion: reduceMotion,
+                                onSelectTab: onCustomisePartTap
+                            )
+                        }
+                    }
                     .frame(width: canvas.width, height: canvas.height)
-                    .scaleEffect(scale)
-                    .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+                    .overlay {
+                        if isCustomizing {
+                            RoundedRectangle(cornerRadius: 59, style: .continuous)
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: [.white.opacity(0.14), .white.opacity(0.05), .white.opacity(0.09)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 1.0 / max(0.5, pose.scale)
+                                )
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .scaleEffect(scale * pose.scale)
+                    .position(
+                        x: proxy.size.width / 2 + pose.offsetX,
+                        y: proxy.size.height / 2 + pose.offsetY
+                    )
+                    .animation(cameraAnimation, value: pose)
+
+                // Seamless studio stage floor mask: smoothly feathers the bottom of
+                // zoomed-in close-ups into the pure-black picker tray with zero harsh cuts.
+                if isCustomizing {
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        if pose.usesBottomFeather {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0.0),
+                                    .init(color: .black.opacity(0.55), location: 0.48),
+                                    .init(color: .black, location: 1.0)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: 62)
+                        }
+                        Color.black
+                            .frame(height: max(0, proxy.size.height - stageHeight))
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                    .animation(cameraAnimation, value: isCustomizing)
+                }
             }
         }
     }
@@ -54,7 +145,8 @@ struct OneTapePlayerFace: View {
                         artworkColor: artworkColor,
                         artwork: artwork,
                         tiltMonitor: tiltMonitor,
-                        visualization: visualization
+                        visualization: visualization,
+                        isPlaying: readout.isPlaying && !readout.isPreparing
                     )
                 } else {
                     OneTapeBodySurface(appearance: appearance, artworkColor: artworkColor, artwork: artwork)
@@ -63,13 +155,23 @@ struct OneTapePlayerFace: View {
             .opacity(bodyReveal)
             .accessibilityHidden(true)
 
-            OneTapeReelMotion(rate: trackChangeMotionRate ?? (windingDirection != 0
-                ? Double(windingDirection) * OneTapeTransportRules.windingRate : readout.isPlaying ? 1 : 0),
-                progress: tapeProgress, layout: .transport) { frame in
-                cassette(frame: frame)
-                    .modifier(OneTapeOpeningCassetteTransform(pose: openingPose, windowSize: windowSize))
+            // Long-pressing exposed chassis bezel jumps straight to Body customisation
+            // without ever competing with foreground glass, LCD, or transport keys.
+            if glassInteractionEnabled {
+                Color.clear
+                    .frame(width: canvas.width, height: canvas.height)
+                    .contentShape(Rectangle())
+                    .onLongPressGesture(minimumDuration: 0.45) {
+                        onQuickCustomise(.body)
+                    }
+                    .accessibilityHidden(true)
             }
-            .frame(width: canvas.width, height: canvas.height)
+
+            cassette(reelRate: trackChangeMotionRate ?? (windingDirection != 0
+                ? Double(windingDirection) * OneTapeTransportRules.windingRate : readout.isPlaying ? 1 : 0))
+                .modifier(OneTapeOpeningCassetteTransform(pose: openingPose, windowSize: windowSize))
+                .frame(width: canvas.width, height: canvas.height)
+                .zIndex(1)
 
             Button(action: onLCD) {
                 OneTapeDisplay(style: appearance.screenStyle, readout: readout,
@@ -79,6 +181,12 @@ struct OneTapePlayerFace: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                    guard glassInteractionEnabled else { return }
+                    onQuickCustomise(.screen)
+                }
+            )
             .offset(x: 100.33, y: 651.12)
             .opacity(bodyReveal)
             .accessibilityIdentifier("tape.lcd")
@@ -124,28 +232,37 @@ struct OneTapePlayerFace: View {
         }
     }
 
-    private func cassette(frame: OneTapeReelKinematics.Frame) -> some View {
-        let supplyAngle = Angle(radians: frame.supplyRadians)
-        let takeupAngle = Angle(radians: frame.takeupRadians)
-        return ZStack(alignment: .topLeading) {
-            OneTapeGlassControl(
-                isOpen: appearance.glassOpen,
-                summary: "\(appearance.tapeStyle.customizationTitle)，\(printAccessibilitySummary)"
-                    + (appearance.tapeStyle.isSculpted ? "，\(cassetteReadout.accessibilitySummary)" : ""),
-                isEnabled: glassInteractionEnabled,
-                onTap: onGlass,
-                onSetOpen: onSetGlassOpen
-            ) { progress, isTransitioning in
-                OneTapeGlassCover(appearance: appearance, cassetteReadout: cassetteReadout, customPrint: customPrint,
-                    tiltMonitor: tiltMonitor, progress: progress, isTransitioning: isTransitioning,
-                    supplyAngle: supplyAngle, takeupAngle: takeupAngle,
-                    tapeProgress: frame.progress, reelExposureDegrees: frame.exposureDegrees)
+    private func cassette(reelRate: Double) -> some View {
+        ZStack(alignment: .topLeading) {
+            OneTapeCassette3DFlip(
+                isFlipped: isTapeFlipped,
+                isDarkShell: appearance.tapeStyle.usesLightInk,
+                reducedMotion: reduceMotion
+            ) {
+                cassetteSideControl(side: .a, reelRate: reelRate)
+            } back: {
+                cassetteSideControl(side: .b, reelRate: reelRate)
             }
             .frame(width: 353.91, height: 553.8)
             .offset(x: 19.55, y: 68.3)
-
         }
         .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
+    }
+
+    private func cassetteSideControl(side: OneTapeCassetteSide, reelRate: Double) -> some View {
+        OneTapeGlassControl(
+            isOpen: appearance.glassOpen,
+            summary: "\(appearance.tapeStyle.customizationTitle)，\(side == .a ? "A 面" : "B 面")，\(printAccessibilitySummary)"
+                + (appearance.tapeStyle.isSculpted ? "，\(cassetteReadout.accessibilitySummary)" : ""),
+            isEnabled: glassInteractionEnabled,
+            onTap: onGlass,
+            onSetOpen: onSetGlassOpen
+        ) { progress, isTransitioning in
+            OneTapeGlassCover(appearance: appearance, cassetteReadout: cassetteReadout, customPrint: customPrint,
+                tiltMonitor: tiltMonitor, progress: progress, isTransitioning: isTransitioning,
+                reelRate: reelRate, tapeProgress: tapeProgress, side: side)
+        }
+        .frame(width: 353.91, height: 553.8)
     }
 
     private func key(_ action: OneTapeTransportAction, y: CGFloat, scale: CGFloat) -> some View {
@@ -166,6 +283,9 @@ struct OneTapePlayerFace: View {
             supportsHold: action != .play,
             hitDiameter: OneTapeTransportGeometry.hitDiameter(scale: scale),
             action: { onTransport(action) },
+            onPressBegan: {
+                if action == .play, !playKeyEngaged { onPlayPressBegan() }
+            },
             onHoldBegan: {
                 if readout.hasTrack {
                     windingDirection = action == .previous ? -1 : 1

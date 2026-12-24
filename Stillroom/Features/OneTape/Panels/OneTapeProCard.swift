@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// Gallery-grade editorial pass card for One Cassette Pro. Styled after
-/// 1980s Japanese Type IV metal-tape J-cards & Dieter Rams industrial hardware:
-/// brushed obsidian slate, warm tungsten rim-light, precision architectural
-/// spool blueprint bleeding off the right edge, `InstrumentSerif-Italic` title,
-/// and a tactile warm-ivory primary pill instead of a generic neon CTA box.
+/// Machined obsidian-titanium collector's hardware plate for One Cassette Pro.
+/// Echoes the spun-aluminum cassette reels and Braun signal-orange accents of
+/// the main player rather than using generic gold/brown VIP card gradients.
 struct OneTapeProCard: View {
     let isPro: Bool
     let proPrice: String?
@@ -17,187 +15,170 @@ struct OneTapeProCard: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let warmGold = Color(red: 0.87, green: 0.67, blue: 0.45)
-    private let ivory = Color(red: 0.95, green: 0.92, blue: 0.87)
-    private let copper = Color(red: 0.82, green: 0.45, blue: 0.25)
+    private let signalOrange = Color(red: 0.945, green: 0.415, blue: 0.145)
+    private let emerald = Color(red: 0.44, green: 0.84, blue: 0.54)
+    private let alabaster = Color(red: 0.955, green: 0.958, blue: 0.942)
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            // Machined obsidian base with warm tungsten gallery spotlight.
-            cardBackdrop
+            plateBackdrop
 
-            // Architectural cassette-spool line art bleeding subtly off right edge.
-            ArchitecturalSpoolBlueprint(
-                accent: warmGold,
-                isPro: isPro,
-                reducedMotion: reduceMotion
-            )
-            .allowsHitTesting(false)
-
-            // Left oxidized-bronze obi-strip hairline accent.
-            HStack(spacing: 0) {
-                LinearGradient(
-                    colors: [warmGold.opacity(0.85), copper.opacity(0.45), .clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(width: 2.2)
-                .padding(.vertical, 18)
-                .padding(.leading, 1)
-                Spacer()
-            }
-            .allowsHitTesting(false)
-
-            // Foreground editorial content & gallery action footer.
             VStack(alignment: .leading, spacing: 0) {
-                // Micro-spec header row
-                HStack(alignment: .center, spacing: 8) {
-                    Text("STUDIO EDITION · TYPE IV")
-                        .font(.custom("GeistMono-Regular", fixedSize: 9.5))
-                        .tracking(2.2)
-                        .foregroundStyle(warmGold.opacity(0.76))
+                headerRow
 
-                    Spacer(minLength: 6)
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("One Cassette")
+                            .font(.custom("InstrumentSerif-Italic", size: 31))
+                            .tracking(-0.4)
+                            .foregroundStyle(alabaster)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.84)
 
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(isPro ? Color(red: 0.56, green: 0.86, blue: 0.60) : warmGold)
-                            .frame(width: 5, height: 5)
-                            .shadow(
-                                color: (isPro ? Color(red: 0.56, green: 0.86, blue: 0.60) : warmGold).opacity(0.75),
-                                radius: 3
-                            )
-                        Text(isPro ? "PRO · 已解锁" : OneTapePaymentPlan.billingLabel)
-                            .font(.custom("GeistMono-Regular", fixedSize: 9.5))
-                            .tracking(1.0)
-                            .foregroundStyle(.white.opacity(0.66))
+                        Text(isPro ? "全系磁带壳体、材质与暗底屏已解锁" : "解锁全系壳体、材质、暗底屏与印花")
+                            .font(.system(size: 12.2, weight: .regular))
+                            .foregroundStyle(.white.opacity(0.52))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.88)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.white.opacity(0.055), in: Capsule())
-                    .overlay {
-                        Capsule().strokeBorder(.white.opacity(0.09), lineWidth: 0.5)
-                    }
-                    .accessibilityIdentifier("settings.proStatus")
-                }
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                // Editorial serif hero title
-                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Text("One Cassette")
-                        .font(.custom("InstrumentSerif-Italic", size: 32))
-                        .tracking(-0.5)
-                        .foregroundStyle(ivory)
-                    Text("Pro")
-                        .font(.custom("InstrumentSerif-Italic", size: 28))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [ivory, warmGold],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                }
-                .padding(.top, 10)
-
-                Text(isPro ? "全部典藏磁带、材质与定制权益已开启" : "全系磁带壳体、机身材质、动态屏幕与印花")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.white.opacity(0.50))
-                    .lineLimit(1)
-                    .padding(.top, 3)
-
-                // Hairline rule separating artwork face from tactile footer
-                Rectangle()
-                    .fill(
-                        LinearGradient(
-                            colors: [.white.opacity(0.12), .white.opacity(0.04), .clear],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
+                    MachinedReelMedallion(
+                        accent: isPro ? emerald : signalOrange,
+                        reducedMotion: reduceMotion
                     )
-                    .frame(height: 0.6)
-                    .padding(.top, 16)
-                    .padding(.bottom, 13)
-
-                // Footer action bar: matte warm-ivory pill + quiet mono restore link
-                HStack(spacing: 12) {
-                    Button(action: onStudio) {
-                        HStack(spacing: 6) {
-                            Text(primaryButtonTitle)
-                                .font(.system(size: 13.5, weight: .semibold))
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 11, weight: .semibold))
-                        }
-                        .foregroundStyle(Color(red: 0.08, green: 0.075, blue: 0.07))
-                        .padding(.horizontal, 18)
-                        .frame(minHeight: 38)
-                        .background(
-                            LinearGradient(
-                                colors: [ivory, Color(red: 0.89, green: 0.85, blue: 0.78)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            in: Capsule()
-                        )
-                        .shadow(color: .black.opacity(0.32), radius: 8, y: 4)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("settings.studio")
-
-                    Spacer(minLength: 4)
-
-                    Button(action: onRestorePurchases) {
-                        HStack(spacing: 5) {
-                            if isRestoringPurchases {
-                                ProgressView()
-                                    .controlSize(.mini)
-                                    .tint(warmGold)
-                            }
-                            Text(isRestoringPurchases ? "恢复中" : "恢复购买")
-                                .font(.system(size: 12.5, weight: .medium))
-                        }
-                        .foregroundStyle(.white.opacity(0.56))
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 38)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(purchasesBusy)
-                    .accessibilityIdentifier("settings.restorePurchases")
+                    .frame(width: 62, height: 62)
+                    .allowsHitTesting(false)
                 }
+                .padding(.top, 11)
+
+                // Etched machined seam separating the hardware nameplate from the action bar.
+                VStack(spacing: 0) {
+                    Rectangle().fill(.black.opacity(0.52)).frame(height: 0.7)
+                    Rectangle().fill(.white.opacity(0.075)).frame(height: 0.5)
+                }
+                .padding(.top, 14)
+                .padding(.bottom, 12)
+
+                actionRow
 
                 if let purchaseIssue {
                     Text(purchaseIssue)
                         .font(.system(size: 11.5))
-                        .foregroundStyle(warmGold.opacity(0.88))
+                        .foregroundStyle(signalOrange.opacity(0.92))
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 8)
                 } else if !isPro, proStatus == "正在检查购买状态" {
                     Text("正在同步 App Store 购买状态…")
                         .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.34))
+                        .foregroundStyle(.white.opacity(0.36))
                         .padding(.top, 6)
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.vertical, 16)
+            .padding(.top, 15)
+            .padding(.bottom, 15)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(
                     LinearGradient(
                         stops: [
-                            .init(color: warmGold.opacity(0.34), location: 0.0),
-                            .init(color: .white.opacity(0.10), location: 0.45),
-                            .init(color: .white.opacity(0.05), location: 1.0)
+                            .init(color: .white.opacity(0.20), location: 0.0),
+                            .init(color: .white.opacity(0.08), location: 0.42),
+                            .init(color: .white.opacity(0.04), location: 1.0)
                         ],
-                        startPoint: .topTrailing,
-                        endPoint: .bottomLeading
+                        startPoint: .top,
+                        endPoint: .bottom
                     ),
                     lineWidth: 0.75
                 )
         }
-        .shadow(color: .black.opacity(0.38), radius: 16, y: 8)
+        .shadow(color: .black.opacity(0.42), radius: 14, y: 7)
+    }
+
+    private var headerRow: some View {
+        HStack(alignment: .center, spacing: 7) {
+            Text("PRO")
+                .font(.custom("GeistMono-Regular", fixedSize: 8.8))
+                .fontWeight(.bold)
+                .tracking(1.0)
+                .foregroundStyle(Color(red: 0.06, green: 0.06, blue: 0.06))
+                .padding(.horizontal, 5.5)
+                .padding(.vertical, 2.0)
+                .background(isPro ? emerald : signalOrange, in: RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+
+            Text("STUDIO EDITION")
+                .font(.custom("GeistMono-Regular", fixedSize: 9.5))
+                .tracking(1.8)
+                .foregroundStyle(.white.opacity(0.46))
+
+            Spacer(minLength: 6)
+
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(isPro ? emerald : signalOrange)
+                    .frame(width: 4.5, height: 4.5)
+                    .shadow(color: (isPro ? emerald : signalOrange).opacity(0.75), radius: 3)
+                Text(isPro ? "已解锁" : OneTapePaymentPlan.billingLabel)
+                    .font(.custom("GeistMono-Regular", fixedSize: 9.5))
+                    .tracking(0.6)
+                    .foregroundStyle(.white.opacity(0.58))
+            }
+            .accessibilityIdentifier("settings.proStatus")
+        }
+    }
+
+    private var actionRow: some View {
+        HStack(spacing: 12) {
+            Button(action: onStudio) {
+                HStack(spacing: 6) {
+                    Text(primaryButtonTitle)
+                        .font(.system(size: 13.5, weight: .semibold))
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 10.5, weight: .bold))
+                }
+                .foregroundStyle(Color(red: 0.06, green: 0.065, blue: 0.068))
+                .padding(.horizontal, 18)
+                .frame(minHeight: 37)
+                .background(
+                    LinearGradient(
+                        colors: [alabaster, Color(red: 0.875, green: 0.882, blue: 0.875)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    in: Capsule()
+                )
+                .overlay {
+                    Capsule().strokeBorder(.white.opacity(0.65), lineWidth: 0.5)
+                }
+                .shadow(color: .black.opacity(0.32), radius: 6, y: 3)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("settings.studio")
+
+            Spacer(minLength: 4)
+
+            Button(action: onRestorePurchases) {
+                HStack(spacing: 5) {
+                    if isRestoringPurchases {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .tint(signalOrange)
+                    }
+                    Text(isRestoringPurchases ? "恢复中" : "恢复购买")
+                        .font(.system(size: 12.5, weight: .medium))
+                }
+                .foregroundStyle(.white.opacity(0.50))
+                .padding(.horizontal, 10)
+                .frame(minHeight: 37)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(purchasesBusy)
+            .accessibilityIdentifier("settings.restorePurchases")
+        }
     }
 
     private var primaryButtonTitle: String {
@@ -206,114 +187,173 @@ struct OneTapeProCard: View {
         return "探索 Pro 权益"
     }
 
-    private var cardBackdrop: some View {
+    private var plateBackdrop: some View {
         ZStack {
             LinearGradient(
-                colors: [
-                    Color(red: 0.11, green: 0.105, blue: 0.10),
-                    Color(red: 0.075, green: 0.072, blue: 0.070)
+                stops: [
+                    .init(color: Color(red: 0.125, green: 0.130, blue: 0.135), location: 0.0),
+                    .init(color: Color(red: 0.088, green: 0.092, blue: 0.096), location: 0.52),
+                    .init(color: Color(red: 0.065, green: 0.068, blue: 0.072), location: 1.0)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
 
-            // Whisper-soft tungsten gallery light pool from upper right.
-            RadialGradient(
-                colors: [
-                    warmGold.opacity(0.16),
-                    copper.opacity(0.05),
-                    .clear
+            // Crisp studio overhead sheen across the machined top edge.
+            LinearGradient(
+                stops: [
+                    .init(color: .white.opacity(0.065), location: 0.0),
+                    .init(color: .clear, location: 0.34)
                 ],
-                center: UnitPoint(x: 0.90, y: 0.12),
-                startRadius: 6,
-                endRadius: 200
+                startPoint: .top,
+                endPoint: .bottom
             )
 
-            // Ultra-delicate brushed aluminum horizontal micro-grain.
-            Canvas { context, size in
-                var grain = Path()
-                var y: CGFloat = 2
-                while y < size.height {
-                    grain.move(to: CGPoint(x: 0, y: y))
-                    grain.addLine(to: CGPoint(x: size.width, y: y))
-                    y += 3.5
-                }
-                context.stroke(grain, with: .color(.white.opacity(0.022)), lineWidth: 0.5)
-            }
+            // Cool metallic ambient lift behind the right-hand spun aluminum reel.
+            RadialGradient(
+                colors: [
+                    Color.white.opacity(0.085),
+                    Color.white.opacity(0.02),
+                    .clear
+                ],
+                center: UnitPoint(x: 0.84, y: 0.44),
+                startRadius: 4,
+                endRadius: 118
+            )
         }
     }
 }
 
-/// Precision drafted cassette-spool architectural line art in the right field
-/// of the Pro card, rotating meditatively at 6°/s (paused under Reduce Motion).
-private struct ArchitecturalSpoolBlueprint: View {
+/// Sculpted miniature spun-aluminum cassette reel medallion recessed inside a
+/// dark titanium well, echoing the physical metal reels on the player face.
+private struct MachinedReelMedallion: View {
     let accent: Color
-    let isPro: Bool
     let reducedMotion: Bool
 
     var body: some View {
-        TimelineView(.animation(paused: reducedMotion)) { timeline in
-            let angle = reducedMotion ? 14.0 : timeline.date.timeIntervalSinceReferenceDate * 6.0
-            Canvas { context, size in
-                let center = CGPoint(x: size.width - 26, y: size.height * 0.44)
-                let outerR: CGFloat = 78
-                let tapePackR: CGFloat = 56
-                let hubR: CGFloat = 23
-                let spindleR: CGFloat = 11
-
-                // Concentric precision drafting rings
-                let rings: [(CGFloat, Double, [CGFloat])] = [
-                    (outerR, 0.10, [3, 4]),
-                    (tapePackR, 0.16, []),
-                    (40, 0.09, []),
-                    (hubR, 0.24, [])
-                ]
-                for (r, alpha, dash) in rings {
-                    let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
-                    let style = dash.isEmpty
-                        ? StrokeStyle(lineWidth: 0.7)
-                        : StrokeStyle(lineWidth: 0.6, dash: dash)
-                    context.stroke(Path(ellipseIn: rect), with: .color(accent.opacity(alpha)), style: style)
-                }
-
-                // Sweeping oxide tape-ribbon tangent curve exiting toward bottom-left
-                var ribbon = Path()
-                ribbon.move(to: CGPoint(x: center.x - 16, y: center.y + tapePackR - 2))
-                ribbon.addQuadCurve(
-                    to: CGPoint(x: size.width * 0.36, y: size.height + 6),
-                    control: CGPoint(x: center.x - 62, y: size.height * 0.86)
-                )
-                context.stroke(ribbon, with: .color(accent.opacity(0.18)), lineWidth: 0.8)
-
-                // Slow-turning 6-tooth aluminum reel hub + fine radial spokes
-                var spokes = Path()
-                for idx in 0..<6 {
-                    let rad = (Double(idx) * 60.0 + angle) * .pi / 180.0
-                    let c = CGFloat(cos(rad))
-                    let s = CGFloat(sin(rad))
-                    spokes.move(to: CGPoint(x: center.x + c * spindleR, y: center.y + s * spindleR))
-                    spokes.addLine(to: CGPoint(x: center.x + c * (hubR - 1), y: center.y + s * (hubR - 1)))
-
-                    // Delicate calibration tick on outer tape flange
-                    if idx % 2 == 0 {
-                        spokes.move(to: CGPoint(x: center.x + c * (tapePackR - 5), y: center.y + s * (tapePackR - 5)))
-                        spokes.addLine(to: CGPoint(x: center.x + c * (tapePackR + 4), y: center.y + s * (tapePackR + 4)))
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reducedMotion)) { timeline in
+            let degrees = reducedMotion ? 18.0 : timeline.date.timeIntervalSinceReferenceDate * 10.0
+            ZStack {
+                // Recessed obsidian well.
+                Circle()
+                    .fill(Color(red: 0.038, green: 0.041, blue: 0.044))
+                    .overlay {
+                        Circle()
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [.black.opacity(0.75), .white.opacity(0.16)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 0.9
+                            )
                     }
-                }
-                context.stroke(
-                    spokes,
-                    with: .color(accent.opacity(isPro ? 0.34 : 0.26)),
-                    style: StrokeStyle(lineWidth: 1.4, lineCap: .round)
-                )
 
-                // Center spindle circle
-                let spindleRect = CGRect(
-                    x: center.x - spindleR,
-                    y: center.y - spindleR,
-                    width: spindleR * 2,
-                    height: spindleR * 2
-                )
-                context.stroke(Path(ellipseIn: spindleRect), with: .color(.white.opacity(0.18)), lineWidth: 0.8)
+                // Brushed anisotropic spun-aluminum flange.
+                Circle()
+                    .fill(
+                        AngularGradient(
+                            stops: [
+                                .init(color: Color(white: 0.84), location: 0.00),
+                                .init(color: Color(white: 0.42), location: 0.14),
+                                .init(color: Color(white: 0.25), location: 0.26),
+                                .init(color: Color(white: 0.68), location: 0.42),
+                                .init(color: Color(white: 0.90), location: 0.52),
+                                .init(color: Color(white: 0.44), location: 0.66),
+                                .init(color: Color(white: 0.27), location: 0.78),
+                                .init(color: Color(white: 0.72), location: 0.92),
+                                .init(color: Color(white: 0.84), location: 1.00)
+                            ],
+                            center: .center,
+                            angle: .degrees(24)
+                        )
+                    )
+                    .padding(4.5)
+                    .overlay {
+                        Circle()
+                            .strokeBorder(.white.opacity(0.35), lineWidth: 0.6)
+                            .padding(4.5)
+                    }
+
+                // Rotating reel aperture cutouts, lathe grooves & precision hub teeth.
+                Canvas { context, size in
+                    let cx = size.width * 0.5
+                    let cy = size.height * 0.5
+                    let flangeR = size.width * 0.5 - 4.5
+                    let hubOuterR = flangeR * 0.43
+                    let spindleR = flangeR * 0.25
+
+                    // Subtle machined concentric lathe rings.
+                    for frac in [0.84, 0.66] {
+                        let r = flangeR * frac
+                        context.stroke(
+                            Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
+                            with: .color(.black.opacity(0.18)),
+                            lineWidth: 0.5
+                        )
+                    }
+
+                    // 3 classic Nab-style rounded sector cutouts rotating on the metal flange.
+                    let baseAngle = degrees * .pi / 180.0
+                    for idx in 0..<3 {
+                        let start = baseAngle + Double(idx) * (2.0 * .pi / 3.0)
+                        let span = 0.58
+                        let rIn = flangeR * 0.52
+                        let rOut = flangeR * 0.82
+                        var cutout = Path()
+                        cutout.addArc(center: CGPoint(x: cx, y: cy), radius: rOut,
+                                      startAngle: .radians(start), endAngle: .radians(start + span), clockwise: false)
+                        cutout.addArc(center: CGPoint(x: cx, y: cy), radius: rIn,
+                                      startAngle: .radians(start + span), endAngle: .radians(start), clockwise: true)
+                        cutout.closeSubpath()
+                        context.fill(cutout, with: .color(Color(red: 0.045, green: 0.048, blue: 0.052)))
+                        context.stroke(cutout, with: .color(.black.opacity(0.45)), lineWidth: 0.6)
+
+                        // Tiny machined bolt pin between cutouts.
+                        let pinAngle = start + span + 0.75
+                        let pinR = flangeR * 0.68
+                        let px = cx + CGFloat(cos(pinAngle)) * pinR
+                        let py = cy + CGFloat(sin(pinAngle)) * pinR
+                        let isAccentPin = idx == 0
+                        let pinRect = CGRect(x: px - 1.5, y: py - 1.5, width: 3.0, height: 3.0)
+                        context.fill(
+                            Path(ellipseIn: pinRect),
+                            with: .color(isAccentPin ? accent : Color(white: 0.16))
+                        )
+                    }
+
+                    // Dark anodized center collar.
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: cx - hubOuterR, y: cy - hubOuterR,
+                                               width: hubOuterR * 2, height: hubOuterR * 2)),
+                        with: .color(Color(red: 0.10, green: 0.105, blue: 0.112))
+                    )
+                    context.stroke(
+                        Path(ellipseIn: CGRect(x: cx - hubOuterR, y: cy - hubOuterR,
+                                               width: hubOuterR * 2, height: hubOuterR * 2)),
+                        with: .color(.white.opacity(0.28)),
+                        lineWidth: 0.7
+                    )
+
+                    // 6 cassette sprocket teeth inside the dark center collar.
+                    for tooth in 0..<6 {
+                        let rad = baseAngle + Double(tooth) * (.pi / 3.0)
+                        var line = Path()
+                        line.move(to: CGPoint(x: cx + CGFloat(cos(rad)) * spindleR,
+                                              y: cy + CGFloat(sin(rad)) * spindleR))
+                        line.addLine(to: CGPoint(x: cx + CGFloat(cos(rad)) * (hubOuterR - 1.5),
+                                                 y: cy + CGFloat(sin(rad)) * (hubOuterR - 1.5)))
+                        context.stroke(line, with: .color(.white.opacity(0.75)),
+                                       style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                    }
+
+                    // Center dark spindle bore.
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: cx - spindleR, y: cy - spindleR,
+                                               width: spindleR * 2, height: spindleR * 2)),
+                        with: .color(Color(red: 0.032, green: 0.035, blue: 0.038))
+                    )
+                }
             }
         }
     }

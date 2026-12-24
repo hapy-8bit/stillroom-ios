@@ -75,6 +75,7 @@ extension OneTapeAppearance.TapeStyle {
         switch self {
         case .classic: "白色"
         case .graphite: "黑色"
+        case .chromeMirror: "镀铬"
         case .armature: "烟灰"
         case .fieldNotes: "纸纹"
         case .silverOval: "原铝"

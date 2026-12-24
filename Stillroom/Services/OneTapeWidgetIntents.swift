@@ -56,6 +56,17 @@ final class OneTapeWidgetCommandBridge {
         let rgb = OneTapeArtworkColorSampler.color(from: artwork)
         let snapshot = Self.makeSnapshot(from: store, hasArtwork: artwork != nil, tint: rgb)
         OneTapeWidgetSyncCoordinator.shared.sync(snapshot: snapshot, artwork: artwork, force: true)
+        let ids = store.player.queue.ids
+        let trackIndex = store.player.currentTrack.flatMap { ids.firstIndex(of: $0.id) } ?? 0
+        OneTapeLiveActivityService.shared.sync(
+            track: store.player.currentTrack,
+            queueCount: max(1, ids.count),
+            trackIndex: trackIndex,
+            position: store.player.position,
+            duration: store.player.duration,
+            progress: snapshot.progress,
+            isPlaying: store.player.isPlaying
+        )
     }
 
     static func makeSnapshot(

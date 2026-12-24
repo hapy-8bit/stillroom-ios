@@ -205,16 +205,16 @@ final class OneTapeCustomizationUITests: XCTestCase {
         app.buttons["customization.bodyColor.green"].tap()
         screenshot("04-customize-body")
         app.buttons["customization.tab.screen"].tap()
-        let water = app.buttons["customization.screen.water"]
-        for _ in 0..<4 where !water.isHittable { app.swipeUp() }
-        XCTAssertTrue(water.isHittable)
-        water.tap()
+        let meters = app.buttons["customization.screen.meters"]
+        for _ in 0..<4 where !meters.isHittable { app.swipeUp() }
+        XCTAssertTrue(meters.isHittable)
+        meters.tap()
         screenshot("05-customize-screen")
         app.buttons["customization.close"].tap()
         XCTAssertTrue(glass.waitForExistence(timeout: 3))
         XCTAssertTrue((glass.value as? String ?? "").contains("透明"))
         XCTAssertTrue((glass.value as? String ?? "").contains("dog"))
-        XCTAssertEqual(app.buttons["tape.lcd"].value as? String, "water")
+        XCTAssertEqual(app.buttons["tape.lcd"].value as? String, "meters")
         XCTAssertEqual(app.buttons["tape.play"].label, "播放")
         screenshot("06-applied-customization")
         app.terminate()
@@ -223,7 +223,7 @@ final class OneTapeCustomizationUITests: XCTestCase {
         XCTAssertTrue(glass.waitForExistence(timeout: 10))
         XCTAssertTrue((glass.value as? String ?? "").contains("透明"))
         XCTAssertTrue((glass.value as? String ?? "").contains("dog"))
-        XCTAssertEqual(app.buttons["tape.lcd"].value as? String, "water")
+        XCTAssertEqual(app.buttons["tape.lcd"].value as? String, "meters")
         XCTAssertEqual(app.buttons["tape.play"].label, "播放")
     }
 

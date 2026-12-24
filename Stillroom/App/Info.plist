@@ -28,6 +28,8 @@
 	<string>用于将磁带画纸保存到系统“照片”中，方便在其他应用中绘制。</string>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Damion-Regular.ttf</string>

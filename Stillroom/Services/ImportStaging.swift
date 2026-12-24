@@ -29,7 +29,7 @@ actor ImportStaging {
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
     }
 
-    func stage(_ source: AudioImportSource, remainingBytes: Int64 = 1_073_741_824) async -> PreparedImportItem {
+    func stage(_ source: AudioImportSource, remainingBytes: Int64 = ImportBatchLimits.maxBatchBytes) async -> PreparedImportItem {
         let id = UUID()
         let name = source.url.lastPathComponent
         let kind = ImportMediaKind.classify(name)
@@ -43,23 +43,33 @@ actor ImportStaging {
             let access = source.scope.startAccessingSecurityScopedResource()
             defer { if access { source.scope.stopAccessingSecurityScopedResource() } }
             let size = try source.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            let limit = kind == .audio ? 512 * 1_048_576 : kind == .lyrics ? 1_048_576 : 16 * 1_048_576
-            guard size > 0, size <= limit else { throw ImportPreviewError.emptyOrLarge }
+            let limit: Int64 = kind == .audio ? ImportBatchLimits.maxAudioFileBytes
+                : kind == .lyrics ? ImportBatchLimits.maxLyricFileBytes
+                : ImportBatchLimits.maxCoverFileBytes
+            guard size > 0, Int64(size) <= limit else { throw ImportPreviewError.emptyOrLarge }
             guard Int64(size) <= remainingBytes else { throw ImportPreviewError.batchTooLarge }
             item.bytes = Int64(size)
             try AudioImportAccess.copy(source.url, scope: source.scope, to: destination)
             owned.insert(id)
             let actual = try destination.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            guard actual > 0, actual <= limit else { throw ImportPreviewError.emptyOrLarge }
+            guard actual > 0, Int64(actual) <= limit else { throw ImportPreviewError.emptyOrLarge }
             guard Int64(actual) <= remainingBytes else { throw ImportPreviewError.batchTooLarge }
             item.bytes = Int64(actual)
             if kind == .audio {
                 item.hash = try AudioImportAccess.fingerprint(destination)
-                let metadata = try await MetadataReader.readForPreview(destination, id: id.uuidString,
-                    originalName: source.url.deletingPathExtension().lastPathComponent, directory: directory)
+                let metadata = try await MetadataReader.readForPreview(
+                    destination,
+                    id: id.uuidString,
+                    originalName: source.url.deletingPathExtension().lastPathComponent,
+                    directory: directory,
+                    fallbackAlbum: source.folderAlbumName
+                )
                 var track = metadata.track
                 track.contentHash = item.hash
                 item.track = track
+                if let artworkFile = track.artworkFile {
+                    item.imageData = try? Data(contentsOf: directory.appendingPathComponent(artworkFile))
+                }
                 item.detail = metadata.artworkNotice ?? (track.artworkFile == nil ? "" : "已读取内嵌专辑封面")
             } else if kind == .lyrics {
                 let decoded = try LyricTextDecoder.decode(Data(contentsOf: destination))
@@ -75,7 +85,7 @@ actor ImportStaging {
                 try CoverImportAdapter.normalize(source: destination, destination: cover)
                 item.coverURL = cover
                 item.imageData = try Data(contentsOf: cover)
-                item.detail = "方向已校正 · 居中方形JPEG · 原图保留"
+                item.detail = "方向已校正 · 居中方形 JPEG · 原图保留"
             }
         } catch {
             item.error = error.localizedDescription
@@ -91,6 +101,35 @@ actor ImportStaging {
                 item.retainedFailedBytes = item.bytes
                 item.error += " 临时文件尚未完全清理，请关闭预览后重试。"
             }
+        }
+        return item
+    }
+
+    /// Normalizes a cover image picked directly from Photos into the ephemeral
+    /// preview directory without mutating the user's photo library.
+    func stagePhotoCover(data: Data, name: String,
+                         remainingBytes: Int64 = ImportBatchLimits.maxBatchBytes) -> PreparedImportItem {
+        let id = UUID()
+        var item = PreparedImportItem(id: id, name: name, kind: .cover)
+        let cover = directory.appendingPathComponent(id.uuidString + ".normalized.jpg")
+        do {
+            guard !data.isEmpty, Int64(data.count) <= ImportBatchLimits.maxCoverFileBytes else {
+                throw ImportPreviewError.emptyOrLarge
+            }
+            guard Int64(data.count) <= remainingBytes else {
+                throw ImportPreviewError.batchTooLarge
+            }
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try CoverImportAdapter.normalize(data: data, destination: cover)
+            owned.insert(id)
+            let normalized = try Data(contentsOf: cover)
+            item.bytes = Int64(normalized.count)
+            item.coverURL = cover
+            item.imageData = normalized
+            item.detail = "来自相册 · 已居中裁切为方形 JPEG"
+        } catch {
+            item.error = error.localizedDescription
+            try? FileManager.default.removeItem(at: cover)
         }
         return item
     }

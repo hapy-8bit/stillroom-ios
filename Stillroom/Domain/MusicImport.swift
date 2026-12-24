@@ -4,6 +4,9 @@ struct AudioImportSource: Sendable {
     let url: URL
     /// A child URL obtained by enumerating a folder needs the folder's security scope.
     let scope: URL
+    /// Parent folder display name when discovered inside a folder, used as fallback
+    /// album title only for audio files that carry no embedded album metadata.
+    var folderAlbumName: String? = nil
 }
 
 struct ImportIssue: Identifiable, Sendable {

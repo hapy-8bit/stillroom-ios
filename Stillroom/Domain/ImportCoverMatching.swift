@@ -14,8 +14,12 @@ enum ImportAlbumCoverSuggestion: Equatable {
 /// song in that exact directory agrees on album identity. Confirmation is
 /// still required; unrelated subfolders and mixed albums never inherit it.
 enum ImportCoverMatching {
+    private static let folderCoverNames: Set<String> = [
+        "cover", "folder", "front", "album", "albumart", "artwork", "jacket", "封面"
+    ]
+
     static func isFolderCover(_ name: String) -> Bool {
-        ["cover", "folder"].contains(ImportMediaKind.nameKey(name))
+        folderCoverNames.contains(ImportMediaKind.nameKey(name))
     }
 
     static func suggest(name: String, directoryID: String, candidates: [ImportCoverAudio],

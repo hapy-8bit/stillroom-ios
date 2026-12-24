@@ -87,5 +87,6 @@ struct OneTapeCassetteWidget: Widget {
 struct OneTapeWidgetBundle: WidgetBundle {
     var body: some Widget {
         OneTapeCassetteWidget()
+        OneTapeLiveActivityWidget()
     }
 }

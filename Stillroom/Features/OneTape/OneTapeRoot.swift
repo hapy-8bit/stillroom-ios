@@ -19,6 +19,8 @@ struct OneTapeRoot: View {
     @State private var drawingOperationNotice: String?
     @State private var viewportSize: CGSize = CGSize(width: 393, height: 852)
     @State private var rootSafeAreaInsets: EdgeInsets = EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0)
+    @State private var isTapeFlipped = false
+    @State private var flipAudioTask: Task<Void, Never>?
 
     @MainActor
     init(music: OneTapeMusicStore? = nil) {
@@ -73,8 +75,23 @@ struct OneTapeRoot: View {
                         onTransport: transport,
                         onSetGlassOpen: store.setGlassOpen,
                         onBeginWind: music.beginWindingForTape,
-                        onEndWind: { music.player.endWinding(resume: $0) },
-                        onPlaybackMode: music.cyclePlaybackModeForTape
+                        onEndWind: { music.endWindingForTape(resume: $0) },
+                        onPlaybackMode: music.cyclePlaybackModeForTape,
+                        onPlayPressBegan: music.player.warmForUpcomingPlay,
+                        onQuickCustomise: { tab in
+                            isTapeFlipped = false
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.75)
+                            withAnimation(menuAnimation) { store.openCustomization(tab: tab) }
+                        },
+                        isTapeFlipped: store.appearance.tapeStyle.supports3DFlip && isTapeFlipped,
+                        customizingTab: (!opening.isVisible && store.presentation.customizationVisible)
+                            ? store.customizationTab : nil,
+                        safeAreaTop: geometry.safeAreaInsets.top,
+                        onCustomisePartTap: { tab in
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.84)) {
+                                store.customizationTab = tab
+                            }
+                        }
                     )
                     .ignoresSafeArea(.container)
                     .opacity(opening.isVisible || store.presentation.destination == .player ? 1 : 0)
@@ -100,7 +117,7 @@ struct OneTapeRoot: View {
                             let id = collection.trackIDs.indices.contains(index) ? collection.trackIDs[index] : nil
                             music.selectTrack(in: collection, startAt: id, shuffle: shuffle)
                         },
-                        onToggleFavourite: music.player.toggleFavorite,
+                        onToggleFavourite: music.toggleFavoriteWithSync,
                         onSetAlbumCover: { collection in
                             // Capture a durable local song identity before opening the system
                             // picker. Playback/remote refresh cannot change the cover's target.
@@ -112,6 +129,10 @@ struct OneTapeRoot: View {
                         onTogglePlayback: music.togglePlaybackForTape,
                         onLoadArtwork: { collection in Task { await music.loadArtwork(for: collection) } },
                         onBrowse: music.handleLibraryBrowse,
+                        offlineStatusFor: music.offlineStatus,
+                        onDownloadOffline: music.cacheRemoteAlbum,
+                        onCancelOffline: music.cancelRemoteAlbumCache,
+                        onRemoveOffline: music.removeRemoteAlbumCache,
                         onSettings: { store.present(.settings) }
                     )
                     .opacity(!opening.isVisible && store.presentation.destination == .library ? 1 : 0)
@@ -140,7 +161,7 @@ struct OneTapeRoot: View {
                 }
 
                 if !opening.isVisible, store.presentation.customizationVisible {
-                    customization(in: geometry)
+                    customiseOverlay(in: geometry)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .zIndex(1)
                 }
@@ -162,20 +183,26 @@ struct OneTapeRoot: View {
             }
             .overlay(alignment: .topTrailing) {
                 if !opening.isVisible {
-                    let showSettings = store.presentation.menuVisible && store.presentation.destination == .player
-                    settingsButton
-                        .padding(.trailing, 27)
-                        // The physical player covers the status-bar region. Only
-                        // this decorative HUD reaches into it; library uses safe area.
-                        .offset(y: -geometry.safeAreaInsets.top + 9 + (showSettings || reduceMotion ? 0 : -10))
-                        .scaleEffect(showSettings || reduceMotion ? 1 : 0.88)
-                        .opacity(showSettings ? 1 : 0)
-                        .allowsHitTesting(showSettings)
-                        .accessibilityHidden(!showSettings)
-                        .animation(
-                            reduceMotion ? nil : .spring(response: showSettings ? 0.34 : 0.22, dampingFraction: 0.88),
-                            value: showSettings
-                        )
+                    let showHUD = store.presentation.menuVisible
+                        && store.presentation.destination == .player
+                        && !store.presentation.customizationVisible
+                    OneTapePlayerTopControls(
+                        isVisible: showHUD,
+                        isTapeFlipped: isTapeFlipped,
+                        supportsFlip: store.appearance.tapeStyle.supports3DFlip,
+                        hasTrack: readout.hasTrack,
+                        reducedMotion: reduceMotion,
+                        onLyrics: {
+                            music.loadLyricsForCurrentTrack()
+                            store.present(.lyrics)
+                        },
+                        onFlipTape: performPhysicalTapeFlip,
+                        onSettings: { store.present(.settings) }
+                    )
+                    .padding(.trailing, 27)
+                    // The physical player covers the status-bar region. Only
+                    // this decorative HUD reaches into it; library uses safe area.
+                    .offset(y: -geometry.safeAreaInsets.top + 9 + (showHUD || reduceMotion ? 0 : -10))
                 }
             }
             #if DEBUG && targetEnvironment(simulator)
@@ -215,6 +242,11 @@ struct OneTapeRoot: View {
             .onChange(of: geometry.size) { _, newSize in
                 viewportSize = newSize
                 rootSafeAreaInsets = geometry.safeAreaInsets
+            }
+            .background {
+                OneTapeTouchActivityObserver { store.noteUserInteraction() }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         .overlay {
@@ -291,12 +323,26 @@ struct OneTapeRoot: View {
             // 120 FPS without tearing down view state or scroll position.
             if destination == .library { hasOpenedLibrary = true }
             if destination == .insights { hasOpenedInsights = true }
+            if destination != .player { isTapeFlipped = false }
             syncTiltMonitor()
+        }
+        .onChange(of: store.presentation.customizationVisible) { _, visible in
+            if visible { isTapeFlipped = false }
+        }
+        .onChange(of: store.appearance.tapeStyle) { _, style in
+            if !style.supports3DFlip {
+                flipAudioTask?.cancel()
+                flipAudioTask = nil
+                isTapeFlipped = false
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { opening.suspend() }
             music.setTransportFeedbackActive(phase == .active)
-            if phase == .active { store.activate(); orientation.start() } else {
+            if phase == .active {
+                store.activate(); orientation.start()
+                music.player.prepareForForeground()
+            } else {
                 store.suspend()
                 orientation.stop()
                 music.player.cancelWinding()
@@ -318,10 +364,14 @@ struct OneTapeRoot: View {
             music.setTransportFeedbackActive(scenePhase == .active)
             store.activate(); orientation.start()
             syncTiltMonitor()
+            syncVisualizationDemand()
         }
         .onDisappear {
+            flipAudioTask?.cancel()
+            flipAudioTask = nil
             opening.suspend()
             music.setTransportFeedbackActive(false)
+            music.player.setVisualizationDemand(false)
             music.player.flushListeningLedger()
             syncWidget(force: true)
             store.suspend(); orientation.stop(); music.cancel()
@@ -338,6 +388,7 @@ struct OneTapeRoot: View {
             // Switching the accessibility setting mid-flight cancels the motion.
             if reduced, opening.isVisible { opening.suspend() }
             syncTiltMonitor()
+            syncVisualizationDemand()
         }
         .onChange(of: opening.isVisible) { _, visible in
             if !visible, let notice = opening.notice {
@@ -345,11 +396,18 @@ struct OneTapeRoot: View {
                 opening.notice = nil
             }
             syncTiltMonitor()
+            syncVisualizationDemand()
         }
         .onChange(of: store.appearance.needsMotionTilt) { _, _ in
             syncTiltMonitor()
         }
+        .onChange(of: needsAudioVisualization) { _, _ in
+            syncVisualizationDemand()
+        }
         .task(id: music.player.currentTrack?.id) {
+            if store.panel == .lyrics {
+                music.loadLyricsForCurrentTrack()
+            }
             // A cold restore may show the player without opening the crate.
             // Load the real current cover through the existing cancelable cache.
             guard let track = music.player.currentTrack,
@@ -361,7 +419,7 @@ struct OneTapeRoot: View {
     private var navigation: some View {
         OneTapeNavigation(
             destination: store.presentation.destination,
-            isVisible: store.presentation.menuVisible,
+            isVisible: store.presentation.menuVisible && !store.presentation.customizationVisible,
             customizationVisible: store.presentation.customizationVisible,
             tapeStyle: store.appearance.tapeStyle,
             readout: readout,
@@ -376,15 +434,11 @@ struct OneTapeRoot: View {
         )
     }
 
-    private func customization(in geometry: GeometryProxy) -> some View {
-        let fullHeight = geometry.size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom
-        let scale = min(geometry.size.width / 393, fullHeight / 852)
-        let width = min(geometry.size.width - 24, 365 * scale)
-        let top = max(0, (fullHeight - 852 * scale) / 2 + 118 * scale - geometry.safeAreaInsets.top)
-        let height = min(616 * scale, geometry.size.height - top)
-        return OneTapeCustomizationView(
+    private func customiseOverlay(in geometry: GeometryProxy) -> some View {
+        OneTapeCustomiseOverlay(
             appearance: $store.appearance,
             tab: $store.customizationTab,
+            geometry: geometry,
             readout: readout,
             cassetteReadout: cassetteReadout,
             customPrint: resolvedCustomPrint,
@@ -395,7 +449,8 @@ struct OneTapeRoot: View {
             thumbnailForArtwork: { artworkStore.thumbnail(for: $0) },
             titleForArtwork: { artworkStore.displayTitle(for: $0) },
             visualization: music.player.visualization,
-            onClose: { withAnimation(menuAnimation) { store.closeCustomization() } },
+            reducedMotion: reduceMotion,
+            onDone: { withAnimation(menuAnimation) { store.closeCustomization() } },
             onStudio: { store.present(.studio) },
             onStartNewDrawing: { drawingRequest = .startNewDrawing },
             onStartHalftone: { halftoneRequest = .startNewArtwork },
@@ -409,24 +464,6 @@ struct OneTapeRoot: View {
             onImportFromPhotos: { drawingRequest = .importFromPhotos },
             onImportFromFiles: { drawingRequest = .importFromFiles }
         )
-        .frame(width: width, height: height)
-        .position(x: geometry.size.width / 2, y: top + height / 2)
-    }
-
-    private var settingsButton: some View {
-        Button { store.present(.settings) } label: {
-            ZStack {
-                Image(systemName: "hexagon").font(.system(size: 22, weight: .medium))
-                Circle().stroke(lineWidth: 1.5).frame(width: 9, height: 9)
-            }
-            .foregroundStyle(.white.opacity(0.65))
-            .frame(width: 50, height: 50)
-            .modifier(OneTapeGlassSurface(shape: Circle()))
-            .contentShape(Circle())
-        }
-        .buttonStyle(OneTapeDockPressStyle())
-        .accessibilityLabel("设置")
-        .accessibilityIdentifier("nav.settings")
     }
 
     @ViewBuilder
@@ -481,8 +518,8 @@ struct OneTapeRoot: View {
         case .sources:
             OneTapeSourcesView(
                 connection: music.connection, albumCount: music.sourceAlbumCount,
-                trackCount: music.sourceTrackCount, isLoading: music.isLoading,
-                isDisconnecting: music.isDisconnecting,
+                trackCount: music.sourceTrackCount, offlineCacheBytes: music.offlineCache.totalBytes,
+                isLoading: music.isLoading, isDisconnecting: music.isDisconnecting,
                 progressText: music.progress ?? "", message: music.message,
                 onConnect: { address, username, password in
                     Task { await music.connect(address: address, username: username, password: password) }
@@ -491,7 +528,8 @@ struct OneTapeRoot: View {
                 onDisconnect: { Task { await music.disconnect() } },
                 onCancel: music.cancel,
                 onLocal: { store.present(.localImport) },
-                onOpenLibrary: { store.panel = nil; store.navigate(to: .library) }
+                onOpenLibrary: { store.panel = nil; store.navigate(to: .library) },
+                onClearOfflineCache: music.clearAllRemoteCache
             )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
@@ -500,11 +538,38 @@ struct OneTapeRoot: View {
             MusicImportScreen(coordinator: music.player.importCoordinator, presentation: .oneTape)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+        case .lyrics:
+            OneTapeJCardLyricsView(
+                track: music.player.currentTrack,
+                artwork: currentArtwork,
+                position: music.player.position,
+                duration: music.player.duration,
+                isPlaying: music.player.isPlaying,
+                trackIndex: readout.trackIndex,
+                trackCount: readout.trackCount,
+                lyricsService: music.lyricsService,
+                onSeek: { music.player.seek($0) },
+                onTogglePlayback: { transport(.play) }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(30)
         }
     }
 
     private func purchaseAlert(_ notice: OneTapePurchaseNotice) -> Alert {
         Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("知道了")))
+    }
+
+    private var needsAudioVisualization: Bool {
+        guard !opening.isVisible, !reduceMotion, scenePhase == .active,
+              store.presentation.destination == .player else { return false }
+        if store.appearance.screenStyle.resolvedStyle != .lcd { return true }
+        return store.appearance.bodyMaterial?.usesAudio == true
+    }
+
+    private func syncVisualizationDemand() {
+        music.player.setVisualizationDemand(needsAudioVisualization)
     }
 
     private func syncTiltMonitor() {
@@ -541,12 +606,71 @@ struct OneTapeRoot: View {
         return "\(trackID)|\(music.player.isPlaying)|\(music.player.queue.ids.count)|\(bucket)"
     }
 
+    private func performPhysicalTapeFlip() {
+        guard store.appearance.tapeStyle.supports3DFlip else { return }
+        flipAudioTask?.cancel()
+        let needsGlassOpen = !store.appearance.glassOpen
+        if needsGlassOpen { store.setGlassOpen(true) }
+        let nextSideIsB = !isTapeFlipped
+        let wasPlaying = music.player.isPlaying || music.player.snapshot.isPreparing
+        // Follow Cassette's Side A/B rule (A: [0, floor(n/2)), B: [floor(n/2), n)):
+        // cue the opposite side's opening track mid-flip, then land with a crisp seat click.
+        let tracks = currentQueueTracks
+        let targetTrack: Track?
+        if tracks.count >= 2 {
+            let split = tracks.count / 2
+            let currentIdx = music.player.currentTrack.flatMap { cur in tracks.firstIndex(where: { $0.id == cur.id }) }
+            if nextSideIsB, (currentIdx ?? 0) < split {
+                targetTrack = tracks[split]
+            } else if !nextSideIsB, (currentIdx ?? split) >= split {
+                targetTrack = tracks[0]
+            } else {
+                targetTrack = nil
+            }
+        } else {
+            targetTrack = nil
+        }
+        flipAudioTask = Task { @MainActor in
+            if needsGlassOpen, !reduceMotion {
+                try? await Task.sleep(for: .milliseconds(260))
+                guard !Task.isCancelled else { return }
+            }
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.65)
+            music.playFlipSound(isLanding: false)
+            isTapeFlipped = nextSideIsB
+            if let targetTrack {
+                try? await Task.sleep(for: .milliseconds(reduceMotion ? 80 : 680))
+                guard !Task.isCancelled else { return }
+                music.player.choose(targetTrack, autoplay: wasPlaying)
+            }
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 100 : (targetTrack == nil ? 1_240 : 560)))
+            guard !Task.isCancelled else { return }
+            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.78)
+            music.playFlipSound(isLanding: true)
+        }
+    }
+
+    private var currentQueueTracks: [Track] {
+        let lookup = Dictionary(music.player.tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return music.player.queue.ids.compactMap { lookup[$0] }
+    }
+
     private func syncWidget(force: Bool) {
         guard !ProcessInfo.processInfo.arguments.contains("--one-tape-empty") else { return }
+        let snap = widgetSnapshot
         OneTapeWidgetSyncCoordinator.shared.sync(
-            snapshot: widgetSnapshot,
+            snapshot: snap,
             artwork: currentArtwork,
             force: force
+        )
+        OneTapeLiveActivityService.shared.sync(
+            track: music.player.currentTrack,
+            queueCount: max(1, music.player.queue.ids.count),
+            trackIndex: readout.trackIndex,
+            position: music.player.position,
+            duration: music.player.duration,
+            progress: snap.progress,
+            isPlaying: music.player.isPlaying
         )
     }
 
@@ -650,19 +774,6 @@ struct OneTapeRoot: View {
         if let track = music.player.libraryTracks.first(where: { $0.id == trackID }) {
             music.player.choose(track, in: music.player.libraryTracks, autoplay: true)
             withAnimation(menuAnimation) { store.navigate(to: .player) }
-        }
-    }
-}
-
-struct OneTapeGlassSurface<S: InsettableShape>: ViewModifier {
-    let shape: S
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.tint(.black.opacity(0.4)), in: shape)
-        } else {
-            content.background(.ultraThinMaterial, in: shape)
-                .overlay(shape.strokeBorder(.white.opacity(0.14), lineWidth: 0.7))
         }
     }
 }

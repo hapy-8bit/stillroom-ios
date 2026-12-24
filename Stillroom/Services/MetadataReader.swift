@@ -12,21 +12,28 @@ enum MetadataReader {
     }
 
     static func readForPreview(_ url: URL, id: String, originalName: String,
-                               directory: URL) async throws -> LocalMetadataReadResult {
+                               directory: URL, fallbackAlbum: String? = nil) async throws -> LocalMetadataReadResult {
         let asset = AVURLAsset(url: url)
         let playable = try await asset.load(.isPlayable)
         let duration = try await asset.load(.duration).seconds
         guard playable, duration.isFinite, duration > 0 else { throw LibraryError.missingAudio }
-        var track = Track(id: id, title: originalName, artist: "未知艺术家", album: originalName,
+        let defaultAlbum = fallbackAlbum?.nonEmpty ?? originalName
+        var track = Track(id: id, title: originalName, artist: "未知艺术家", album: defaultAlbum,
                           audioFile: url.lastPathComponent, palette: .local, duration: duration,
                           lyrics: "", isDemo: false, isLyricDemo: false)
+        var hasTitleTag = false
+        var hasArtistTag = false
+        var hasAlbumTag = false
         let common = (try? await asset.load(.commonMetadata)) ?? []
         let metadata = (try? await asset.load(.metadata)) ?? common
         for item in common {
             switch item.commonKey {
-            case .commonKeyTitle: track.title = (try? await item.load(.stringValue))?.nonEmpty ?? track.title
-            case .commonKeyArtist: track.artist = (try? await item.load(.stringValue))?.nonEmpty ?? track.artist
-            case .commonKeyAlbumName: track.album = (try? await item.load(.stringValue))?.nonEmpty ?? track.album
+            case .commonKeyTitle:
+                if let value = (try? await item.load(.stringValue))?.nonEmpty { track.title = value; hasTitleTag = true }
+            case .commonKeyArtist:
+                if let value = (try? await item.load(.stringValue))?.nonEmpty { track.artist = value; hasArtistTag = true }
+            case .commonKeyAlbumName:
+                if let value = (try? await item.load(.stringValue))?.nonEmpty { track.album = value; hasAlbumTag = true }
             default: break
             }
         }
@@ -41,20 +48,66 @@ enum MetadataReader {
             default: break
             }
         }
+        let artworkItem = findArtworkItem(common: common, metadata: metadata)
+        // Supplement missing tags or embedded artwork from native FLAC / WAV / AIFF headers
+        // whenever AVURLAsset omits Vorbis comments, FLAC picture blocks, or RIFF/AIFF chunks.
+        let needsFallback = !hasTitleTag || !hasArtistTag || !hasAlbumTag
+            || track.albumArtist == nil || track.trackNumber == nil || artworkItem == nil
+        let losslessFallback = needsFallback ? LosslessMetadataFallback.read(url: url) : nil
+        if let losslessFallback {
+            if !hasTitleTag, let title = losslessFallback.title { track.title = title }
+            if !hasArtistTag, let artist = losslessFallback.artist { track.artist = artist }
+            if !hasAlbumTag, let album = losslessFallback.album { track.album = album }
+            if track.albumArtist == nil { track.albumArtist = losslessFallback.albumArtist }
+            if track.trackNumber == nil { track.trackNumber = losslessFallback.trackNumber }
+            if track.discNumber == nil { track.discNumber = losslessFallback.discNumber }
+        }
         // A damaged optional image never invalidates playable music. Its
         // explicit preview/result notice offers a later album-cover repair.
         var result = LocalMetadataReadResult(track: track)
-        if let artwork = common.first(where: { $0.commonKey == .commonKeyArtwork }) {
+        var embeddedBytes: Data?
+        if let artworkItem {
+            embeddedBytes = await extractArtworkData(from: artworkItem)
+        }
+        if embeddedBytes == nil {
+            embeddedBytes = losslessFallback?.artworkData
+        }
+        if let embeddedBytes {
             do {
-                guard let data = try await artwork.load(.dataValue) else { throw CoverImportError.invalidImage }
                 let filename = id + ".jpg"
-                try CoverImportAdapter.normalize(data: data, destination: directory.appendingPathComponent(filename))
+                try CoverImportAdapter.normalize(data: embeddedBytes, destination: directory.appendingPathComponent(filename))
                 result.track.artworkFile = filename
             } catch {
                 result.artworkNotice = "内嵌封面未能读取或保存；音乐仍可导入，稍后可添加专辑封面。"
             }
+        } else if artworkItem != nil {
+            result.artworkNotice = "内嵌封面未能读取或保存；音乐仍可导入，稍后可添加专辑封面。"
         }
         return result
+    }
+
+    private static func findArtworkItem(common: [AVMetadataItem], metadata: [AVMetadataItem]) -> AVMetadataItem? {
+        if let item = common.first(where: { $0.commonKey == .commonKeyArtwork }) { return item }
+        let artworkIDs: Set<AVMetadataIdentifier> = [
+            .id3MetadataAttachedPicture,
+            .iTunesMetadataCoverArt,
+            .quickTimeMetadataArtwork
+        ]
+        return metadata.first { item in
+            guard let id = item.identifier else { return false }
+            return artworkIDs.contains(id)
+        }
+    }
+
+    private static func extractArtworkData(from item: AVMetadataItem) async -> Data? {
+        if let data = try? await item.load(.dataValue), !data.isEmpty { return data }
+        if let raw = try? await item.load(.value) {
+            if let data = raw as? Data, !data.isEmpty { return data }
+            if let dict = raw as? [AnyHashable: Any], let data = dict["data"] as? Data, !data.isEmpty {
+                return data
+            }
+        }
+        return nil
     }
 
     private static func position(_ item: AVMetadataItem) async -> Int? {

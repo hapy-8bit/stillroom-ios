@@ -99,7 +99,7 @@ struct OneTapeAppearance: Codable, Equatable, Sendable {
 
     var needsMotionTilt: Bool {
         let graphiteMetal = bodyMaterial == nil && bodyStyle == .graphite && bodyColor == .black
-        return tapeFoilStyle != nil || graphiteMetal || (bodyMaterial?.usesTilt ?? false)
+        return tapeStyle == .chromeMirror || tapeFoilStyle != nil || graphiteMetal || (bodyMaterial?.usesTilt ?? false)
     }
 
     mutating func selectIllustration(_ style: DoodleStyle) {
@@ -185,13 +185,13 @@ struct OneTapeAppearance: Codable, Equatable, Sendable {
     }
 
     enum TapeStyle: String, Codable, CaseIterable, Identifiable, Sendable {
-        case classic, graphite
+        case classic, graphite, chromeMirror
         case armature, fieldNotes, silverOval, twinArc
         case strata, facet, islands, ribs, stream, eclipse
         case clear, window, memphis, bronze
         var id: String { rawValue }
 
-        static let classicGroup: [Self] = [.classic, .graphite]
+        static let classicGroup: [Self] = [.classic, .graphite, .chromeMirror]
         static let bespoke: [Self] = [.armature, .fieldNotes, .silverOval, .twinArc]
         static let sculpted: [Self] = [.strata, .facet, .islands, .ribs, .stream, .eclipse]
         static let retroGroup: [Self] = [.clear, .memphis, .bronze]
@@ -199,6 +199,10 @@ struct OneTapeAppearance: Codable, Equatable, Sendable {
         var isBespoke: Bool { Self.bespoke.contains(self) }
         var usesLightInk: Bool { self == .graphite || self == .clear || self == .armature || self == .twinArc }
         var showsExposedMetalReels: Bool { self == .clear || self == .window }
+        /// Matches Cassette 1.0.5+: 3D physical turnover with printed Side B track list
+        /// applies only to the classic white and graphite black shells so specialty
+        /// shells and custom art prints are never visually clashed with.
+        var supports3DFlip: Bool { self == .classic || self == .graphite }
     }
 
     enum PrintStyle: String, Codable, CaseIterable, Identifiable, Sendable {

@@ -49,6 +49,19 @@
       "rmsDBFS": -25.212,
       "maximum20msRMSDBFS": -18.762,
       "sha256": "7d96aa5794fa9938dad930dd4224c3920e50e06a66e9e6f19849d5c35da4bde9"
+    },
+    {
+      "filename": "OneTapeSplashLatch.wav",
+      "sourceExcerpt": "Cassette0565SplashLatch-CC0.wav",
+      "sourcePage": "https://bigsoundbank.com/cassette-player-play-s0565.html",
+      "author": "Joseph SARDIN",
+      "license": "CC0 1.0",
+      "durationSeconds": 0.23,
+      "sampleRate": 44100,
+      "channels": 1,
+      "bitsPerSample": 16,
+      "processing": "65 Hz high pass, 7.4 kHz low pass, +3.5 dB 220 Hz warm body shelf, 48k-to-44.1k resampling, zero-crossing endpoint fades.",
+      "sha256": "1b0344f737533965c9acad7a388da36f9d54a8e6edb678fadcdef232e3665c42"
     }
   ]
 }

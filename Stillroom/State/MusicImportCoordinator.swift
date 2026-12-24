@@ -48,10 +48,40 @@ final class MusicImportCoordinator: ObservableObject {
     }
 
     var canAddFiles: Bool { replacement == nil && phase == .preview && !busy }
+    var isReplacementMode: Bool { replacement != nil }
+    var stagedItemCount: Int { items.count }
+    var validAudioCount: Int { audioRows.filter(\.valid).count }
+    var coverReadyAudioCount: Int { audioRows.filter { $0.valid && effectiveArtworkData(for: $0) != nil }.count }
     var canConfirm: Bool {
         !busy && phase == .preview && !items.isEmpty && audioRows.contains(where: \.valid) &&
             !audioRows.contains(where: { $0.existingChoices.count > 1 && $0.targetTrackID == nil }) &&
             companions.allSatisfy { [.target, .failed, .skipped].contains($0.state) }
+    }
+
+    func effectiveArtworkData(for audio: ImportAudioPreview) -> (data: Data, sourceLabel: String)? {
+        if let songCover = companions.first(where: {
+            $0.kind == .cover && $0.state == .target && !$0.appliesToAlbum &&
+                ($0.selectedAudioID == audio.id || $0.selectedAudioID == audio.ownerID)
+        }), let data = songCover.imageData {
+            return (data, "单曲封面")
+        }
+        if let targetKey = albumKey(for: audio),
+           let albumCover = companions.first(where: { row in
+               guard row.kind == .cover, row.state == .target, row.appliesToAlbum,
+                     let targetID = row.selectedAudioID,
+                     let targetAudio = audioRows.first(where: { $0.id == targetID }) else { return false }
+               return albumKey(for: targetAudio) == targetKey
+           }), let data = albumCover.imageData {
+            return (data, "整张专辑封面")
+        }
+        if let embedded = audio.embeddedArtworkData {
+            return (embedded, "内嵌封面")
+        }
+        if audio.ownerID != audio.id,
+           let ownerEmbedded = audioRows.first(where: { $0.id == audio.ownerID })?.embeddedArtworkData {
+            return (ownerEmbedded, "内嵌封面")
+        }
+        return nil
     }
 
     func cancel() { cancelled = true }
@@ -82,18 +112,67 @@ final class MusicImportCoordinator: ObservableObject {
         await read(urls: Array(urls.prefix(1)), folders: false, append: false)
     }
 
+    func attachPhotoCover(data: Data, suggestedName: String = "相册专辑封面.jpg") async {
+        guard canAddFiles else { return }
+        guard items.count + 1 <= ImportBatchLimits.maxFilesPerBatch else {
+            error = ImportPreviewError.tooManyFiles.localizedDescription
+            return
+        }
+        busy = true
+        error = ""
+        activeName = suggestedName
+        total = items.count + 1
+        completed = items.count
+        let occupied = items.reduce(Int64(0)) { $0 + ($1.error.isEmpty ? $1.bytes : $1.retainedFailedBytes) }
+        let item = await staging.stagePhotoCover(
+            data: data,
+            name: suggestedName,
+            remainingBytes: ImportBatchLimits.maxBatchBytes - occupied
+        )
+        items.append(item)
+        completed = items.count
+        if item.error.isEmpty {
+            let validAudio = audioRows.filter(\.valid)
+            let distinctAlbums = Set(validAudio.compactMap { albumKey(for: $0) })
+            if let first = validAudio.first, distinctAlbums.count <= 1 {
+                let applyWholeAlbum = validAudio.count > 1
+                let targetAlbumKey = albumKey(for: first)
+                // Picking a new cover from Photos replaces any earlier cover targeting
+                // the same scope so the new choice takes effect without manual conflict cleanup.
+                for existing in companions where existing.kind == .cover && existing.state == .target {
+                    guard let existingTargetID = existing.selectedAudioID,
+                          let existingAudio = audioRows.first(where: { $0.id == existingTargetID }) else { continue }
+                    let sameScope: Bool
+                    if applyWholeAlbum && existing.appliesToAlbum {
+                        sameScope = albumKey(for: existingAudio) == targetAlbumKey
+                    } else if !applyWholeAlbum && !existing.appliesToAlbum {
+                        sameScope = existingAudio.ownerID == first.ownerID
+                    } else {
+                        sameScope = false
+                    }
+                    if sameScope { companionChoices[existing.id] = .skip }
+                }
+                companionChoices[item.id] = .target(first.id)
+                coverScopes[item.id] = applyWholeAlbum
+            }
+        }
+        rebuildPreview()
+        phase = .preview
+        busy = false
+    }
+
     private func read(urls: [URL], folders: Bool, append: Bool) async {
         cancelled = false; busy = true; phase = .preparing; error = ""; results = []
         let previousCount = items.count
         do {
             let sources = try await repository.discoverPreview(urls, folders: folders)
-            guard items.count + sources.count <= 30 else { throw ImportPreviewError.tooManyFiles }
+            guard items.count + sources.count <= ImportBatchLimits.maxFilesPerBatch else { throw ImportPreviewError.tooManyFiles }
             total = items.count + sources.count; completed = items.count
             for source in sources {
                 if cancelled { break }
                 activeName = source.url.lastPathComponent
                 let occupied = items.reduce(Int64(0)) { $0 + ($1.error.isEmpty ? $1.bytes : $1.retainedFailedBytes) }
-                var item = await staging.stage(source, remainingBytes: 1_073_741_824 - occupied)
+                var item = await staging.stage(source, remainingBytes: ImportBatchLimits.maxBatchBytes - occupied)
                 if let replacement, item.kind != replacement.kind {
                     item.error = "文件类型与本次要补充的资料不符，请重新选择。"
                 }
@@ -149,7 +228,13 @@ final class MusicImportCoordinator: ObservableObject {
                 detail: "固定目标：" + target.title + (replacement.album ? " · 整张专辑封面，单曲例外保留" : " · 仅此曲"),
                 targetTrackID: target.id, ownerID: replacement.slot, valid: true)]
         } else { buildAudioRows() }
-        let choices = audioRows.filter(\.valid).map { ImportAudioTarget(id: $0.id, title: $0.name) }
+        let validRows = audioRows.filter(\.valid)
+        let distinctAlbumKeys = Set(validRows.compactMap { albumKey(for: $0) })
+        let choices = validRows.map { row in
+            let suffix = distinctAlbumKeys.count > 1 && !row.albumTitle.isEmpty && row.albumTitle != row.name
+                ? " · " + row.albumTitle : ""
+            return ImportAudioTarget(id: row.id, title: row.name + suffix)
+        }
         let coverCandidates = audioRows.filter(\.valid).compactMap { audio -> ImportCoverAudio? in
             guard let item = items.first(where: { $0.id == audio.id }), let key = albumKey(for: audio) else { return nil }
             return ImportCoverAudio(id: audio.id, directoryID: item.sourceDirectoryID, albumKey: key)
@@ -215,12 +300,22 @@ final class MusicImportCoordinator: ObservableObject {
         let existing = liveTracks().filter { !$0.isDemo }
         var owners: [String: ImportAudioPreview] = [:]
         audioRows = items.filter { $0.kind == .audio }.map { item in
-            var row = ImportAudioPreview(id: item.id, name: item.name, bytes: item.bytes,
-                detail: item.error, ownerID: item.id)
+            var row = ImportAudioPreview(
+                id: item.id,
+                name: item.name,
+                bytes: item.bytes,
+                detail: item.error,
+                albumTitle: item.track?.album ?? "",
+                artistName: item.track?.artist ?? "",
+                albumKey: item.track?.albumKey ?? "",
+                embeddedArtworkData: item.imageData,
+                ownerID: item.id
+            )
             guard item.error.isEmpty, item.track != nil,
                   item.hash.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else { return row }
             if let owner = owners[item.hash] {
                 row.ownerID = owner.id; row.valid = owner.valid; row.targetTrackID = owner.targetTrackID
+                if row.embeddedArtworkData == nil { row.embeddedArtworkData = owner.embeddedArtworkData }
                 row.detail = "同批内容重复，只保存一次；新配套继续关联"
                 return row
             }

@@ -9,12 +9,30 @@ struct SubsonicResponse: Decodable, Sendable {
     struct Failure: Decodable, Sendable { let code: Int }
     struct AlbumList: Decodable, Sendable { let album: [SubsonicAlbum]? }
     struct Playlists: Decodable, Sendable { let playlist: [SubsonicPlaylist]? }
+    struct PlainLyrics: Decodable, Sendable {
+        let artist: String?
+        let title: String?
+        let value: String?
+    }
+    struct StructuredLyricLine: Decodable, Sendable {
+        let start: Int?
+        let value: String?
+    }
+    struct StructuredLyrics: Decodable, Sendable {
+        let synced: Bool?
+        let line: [StructuredLyricLine]?
+    }
+    struct LyricsList: Decodable, Sendable {
+        let structuredLyrics: [StructuredLyrics]?
+    }
     let status: String
     let error: Failure?
     let albumList2: AlbumList?
     let album: SubsonicAlbum?
     let playlists: Playlists?
     let playlist: SubsonicPlaylist?
+    let lyrics: PlainLyrics?
+    let lyricsList: LyricsList?
 }
 
 struct SubsonicAlbum: Decodable, Sendable {

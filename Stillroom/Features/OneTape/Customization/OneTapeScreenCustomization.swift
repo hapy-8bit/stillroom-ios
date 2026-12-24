@@ -20,20 +20,28 @@ struct OneTapeScreenPreviewHeader: View {
                 lcdMaterial: lcdMaterial,
                 isPreview: true
             )
-            .scaleEffect(0.68)
-            .frame(width: 264.39 * 0.68, height: 165.63 * 0.68)
+            .scaleEffect(0.75)
+            .frame(width: 264.39 * 0.75, height: 165.63 * 0.75)
             .padding(6)
-            .background(Color(white: 0.055), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(Color(white: 0.048), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(.white.opacity(0.14), lineWidth: 0.8)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.18), .white.opacity(0.06)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.85
+                    )
             }
+            .shadow(color: .black.opacity(0.38), radius: 8, y: 4)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
 
             Text(appearance.screenStyle.resolvedStyle.customizationDescription)
                 .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.52))
+                .foregroundStyle(.white.opacity(0.56))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -43,8 +51,8 @@ struct OneTapeScreenPreviewHeader: View {
     }
 }
 
-/// Unified 5-category screen customization picker aligned with Cassette 1.0.5's
-/// reflective monochrome LCD screen taxonomy.
+/// Unified 2-category screen customization picker pairing the classic reflective
+/// LCD readout with five obsidian dark-glass precision vector instruments.
 struct OneTapeScreenCustomization: View {
     @Binding var appearance: OneTapeAppearance
 

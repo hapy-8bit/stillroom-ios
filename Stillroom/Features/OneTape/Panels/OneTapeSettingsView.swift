@@ -103,7 +103,7 @@ struct OneTapeSettingsView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("开屏动画").font(.system(size: 15.5, weight: .medium))
                             .foregroundStyle(.white.opacity(0.9))
-                        Text("暖白迷你卡座按键起转，自动进入主页。")
+                        Text("暗钛迷你卡座按键起转，自动进入主页。")
                             .font(.system(size: 12)).foregroundStyle(.white.opacity(0.44))
                             .lineLimit(1)
                     }
@@ -203,13 +203,20 @@ struct OneTapeSettingsView: View {
 
                 cardDivider
 
-                Toggle("保持屏幕常亮", isOn: $keepAwake)
-                    .font(.system(size: 15.5))
-                    .foregroundStyle(.white.opacity(0.88))
-                    .tint(accent)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .accessibilityIdentifier("settings.keepAwake")
+                Toggle(isOn: $keepAwake) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("保持屏幕常亮")
+                            .font(.system(size: 15.5))
+                            .foregroundStyle(.white.opacity(0.88))
+                        Text("无操作 5 分钟后自动熄屏，音乐继续播放")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.white.opacity(0.42))
+                    }
+                }
+                .tint(accent)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .accessibilityIdentifier("settings.keepAwake")
 
                 cardDivider
 

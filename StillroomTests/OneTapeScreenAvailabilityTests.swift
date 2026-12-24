@@ -5,12 +5,13 @@ import XCTest
 /// disposable defaults only; no normal appearance or music data is cleared.
 final class OneTapeScreenAvailabilityTests: XCTestCase {
     private let unavailable: [OneTapeAppearance.ScreenStyle] = [
-        .meters, .ink, .smoke, .growth, .harmonograph, .waterfall, .cover, .rain, .trails
+        .fluid, .sand, .water, .iron, .fox,
+        .ink, .smoke, .growth, .harmonograph, .cover, .rain, .trails
     ]
 
     func testSelectableRingContainsOnlyApprovedArtAndRetainedLCDAndFox() {
         XCTAssertEqual(OneTapeScreenAvailability.selectableStyles.map(\.rawValue),
-            ["lcd", "oscilloscope", "fluid", "water", "sand", "dunes", "iron", "name", "fox"])
+            ["lcd", "meters", "waterfall", "dunes", "oscilloscope", "name"])
         let styles = OneTapeScreenAvailability.selectableStyles
         XCTAssertEqual(Set(styles.map(\.rawValue)).count, styles.count)
         var current = OneTapeAppearance.ScreenStyle.lcd

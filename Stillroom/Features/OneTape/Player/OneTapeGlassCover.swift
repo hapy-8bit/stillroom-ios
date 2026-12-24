@@ -11,10 +11,12 @@ struct OneTapeGlassCover: View {
     var tiltMonitor: OneTapeTiltMonitor? = nil
     var progress: CGFloat
     var isTransitioning: Bool = false
+    var reelRate: Double? = nil
     var supplyAngle: Angle = .zero
     var takeupAngle: Angle = .zero
     var tapeProgress: Double = 0
     var reelExposureDegrees: Double = 0
+    var side: OneTapeCassetteSide = .a
 
     private var showsFrostedLayer: Bool {
         isTransitioning || progress < 0.999
@@ -27,27 +29,29 @@ struct OneTapeGlassCover: View {
     var body: some View {
         // Keep each layer inside a fixed 353.91×553.8 container before adding the
         // 376.33×576 cassette canvas so offsets and reveal masks never drift.
-        Color.clear
+        // Mounting `OneTapeReelMotion` only around the rotating cassette layers
+        // leaves the sliding glass sheen, edge bevel, and brand/custom print
+        // completely outside the display-link timeline during playback.
+        let effectiveProgress = side == .b ? (1.0 - tapeProgress) : tapeProgress
+        return Color.clear
             .frame(width: 353.91, height: 553.8)
             .overlay(alignment: .topLeading) {
-                if showsFrostedLayer {
-                    Color.clear
-                        .frame(width: 353.91, height: 553.8)
-                        .overlay(alignment: .topLeading) {
-                            cassetteLayer(isFrosted: true)
-                        }
-                }
-            }
-            .overlay(alignment: .topLeading) {
-                if showsClearLayer {
-                    Color.clear
-                        .frame(width: 353.91, height: 553.8)
-                        .overlay(alignment: .topLeading) {
-                            cassetteLayer(isFrosted: false)
-                        }
-                        // Always keep the same mask shape identity while visible so
-                        // spring-back animations never switch branches mid-flight.
-                        .mask(OneTapeGlassReveal(progress: progress))
+                if let reelRate {
+                    OneTapeReelMotion(rate: reelRate, progress: effectiveProgress, layout: .transport) { frame in
+                        cassetteLayers(
+                            supply: Angle(radians: frame.supplyRadians),
+                            takeup: Angle(radians: frame.takeupRadians),
+                            progress: frame.progress,
+                            exposure: frame.exposureDegrees
+                        )
+                    }
+                } else {
+                    cassetteLayers(
+                        supply: supplyAngle,
+                        takeup: takeupAngle,
+                        progress: effectiveProgress,
+                        exposure: reelExposureDegrees
+                    )
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -62,13 +66,15 @@ struct OneTapeGlassCover: View {
                             appearance: appearance,
                             cassetteReadout: cassetteReadout,
                             customPrint: customPrint,
+                            side: side,
                             tiltMonitor: tiltMonitor
                         )
                     } else {
                         OneTapeBrandPrint(
                             appearance: appearance,
                             cassetteReadout: cassetteReadout,
-                            customPrint: customPrint
+                            customPrint: customPrint,
+                            side: side
                         )
                     }
                 }
@@ -85,15 +91,45 @@ struct OneTapeGlassCover: View {
             .accessibilityHidden(true)
     }
 
-    private func cassetteLayer(isFrosted: Bool) -> some View {
+    private func cassetteLayers(supply: Angle, takeup: Angle, progress tapePos: Double, exposure: Double) -> some View {
+        Color.clear
+            .frame(width: 353.91, height: 553.8)
+            .overlay(alignment: .topLeading) {
+                if showsFrostedLayer {
+                    Color.clear
+                        .frame(width: 353.91, height: 553.8)
+                        .overlay(alignment: .topLeading) {
+                            cassetteLayer(isFrosted: true, supply: supply, takeup: takeup,
+                                          tapePos: tapePos, exposure: exposure)
+                        }
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if showsClearLayer {
+                    Color.clear
+                        .frame(width: 353.91, height: 553.8)
+                        .overlay(alignment: .topLeading) {
+                            cassetteLayer(isFrosted: false, supply: supply, takeup: takeup,
+                                          tapePos: tapePos, exposure: exposure)
+                        }
+                        // Always keep the same mask shape identity while visible so
+                        // spring-back animations never switch branches mid-flight.
+                        .mask(OneTapeGlassReveal(progress: progress))
+                }
+            }
+    }
+
+    private func cassetteLayer(isFrosted: Bool, supply: Angle, takeup: Angle,
+                               tapePos: Double, exposure: Double) -> some View {
         OneTapeCassetteArtwork(
             appearance: appearance,
             showsPrint: false,
             isFrosted: isFrosted,
-            supplyAngle: supplyAngle,
-            takeupAngle: takeupAngle,
-            tapeProgress: tapeProgress,
-            reelExposureDegrees: reelExposureDegrees
+            supplyAngle: supply,
+            takeupAngle: takeup,
+            tapeProgress: tapePos,
+            reelExposureDegrees: exposure,
+            tiltMonitor: tiltMonitor
         )
         .frame(width: 376.33, height: 576)
         .offset(x: -11.22, y: -10.97)

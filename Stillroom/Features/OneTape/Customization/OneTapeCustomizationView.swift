@@ -95,12 +95,16 @@ struct OneTapeCustomizationView: View {
     }
 
     private var header: some View {
-        HStack {
+        HStack(spacing: 8) {
             Text("自定义")
                 .font(.system(size: 17, weight: .bold))
                 .foregroundStyle(.white.opacity(0.95))
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("customization.title")
+            Text("轻触机身部件可切换")
+                .font(.system(size: 11, weight: .regular))
+                .foregroundStyle(.white.opacity(0.32))
+                .lineLimit(1)
             Spacer()
             Button(action: onClose) {
                 Image(systemName: "xmark")
@@ -151,16 +155,25 @@ struct OneTapeCustomizationView: View {
     }
 
     private var preview: some View {
-        OneTapeTapeThumbnail(
-            tilt: 0,
-            appearance: appearance,
-            cassetteReadout: cassetteReadout,
-            customPrint: customPrint
-        )
-        // The rotated artwork keeps a larger layout rectangle than its visible
-        // preview. It is decoration and must never shield the tabs above it.
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        ZStack {
+            OneTapeTapeThumbnail(
+                tilt: 0,
+                appearance: appearance,
+                cassetteReadout: cassetteReadout,
+                customPrint: customPrint
+            )
+            // The rotated artwork keeps a larger layout rectangle than its visible
+            // preview. Keep it decorative while bounded tap zones switch tabs cleanly.
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+
+            OneTapePreviewTouchZones(activeTab: tab) { next in
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                    tab = next
+                }
+            }
+        }
+        .clipped()
     }
 
     @ViewBuilder
