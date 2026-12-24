@@ -71,6 +71,8 @@ struct OneTapeNavigation: View {
                 dock
             }
         }
+        .opacity(isVisible ? 1 : 0)
+        .animation(dockRevealAnimation, value: isVisible)
         .buttonStyle(OneTapeDockPressStyle())
         .allowsHitTesting(isVisible)
         .accessibilityHidden(!isVisible)
@@ -80,7 +82,10 @@ struct OneTapeNavigation: View {
     private var dock: some View {
         HStack(alignment: .center, spacing: 0) {
             destinationPill
-                .offset(y: isVisible || reduceMotion ? 0 : 88)
+                // Clear full dock height (64) + padding (4) + home-indicator safe area (~34+)
+                // so iOS 26 interactive Liquid Glass capsules never peek from the bottom edge
+                // when hidden on the player or during touch-to-customise.
+                .offset(y: isVisible ? 0 : 160)
                 .scaleEffect(isVisible || reduceMotion ? 1 : 0.94, anchor: .bottom)
                 .opacity(isVisible ? 1 : 0)
                 .animation(dockRevealAnimation, value: isVisible)
@@ -90,7 +95,7 @@ struct OneTapeNavigation: View {
 
             contextAction
                 .fixedSize()
-                .offset(y: isVisible || reduceMotion ? 0 : 102)
+                .offset(y: isVisible ? 0 : 172)
                 .scaleEffect(isVisible || reduceMotion ? 1 : 0.86, anchor: .bottom)
                 .opacity(isVisible ? 1 : 0)
                 .animation(actionRevealAnimation, value: isVisible)
