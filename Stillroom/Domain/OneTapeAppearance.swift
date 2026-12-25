@@ -218,7 +218,7 @@ struct OneTapeAppearance: Codable, Equatable, Sendable {
     enum ScreenStyle: String, Codable, CaseIterable, Identifiable, Sendable {
         case lcd, fluid, oscilloscope, sand, dunes, meters, water, iron, name, fox
         case ink, smoke, growth, harmonograph, cover, waterfall
-        case rain, trails
+        case rain, trails, lyrics
         var id: String { rawValue }
     }
 

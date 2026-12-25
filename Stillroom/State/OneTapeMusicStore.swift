@@ -106,6 +106,7 @@ final class OneTapeMusicStore: ObservableObject {
     var collections: [MusicCollection] { albums + playlists }
     var sourceAlbumCount: Int { catalog?.albums.count ?? 0 }
     var sourceTrackCount: Int { catalog?.tracks.count ?? 0 }
+    var hasActiveRemoteClient: Bool { client != nil }
 
     func restore() async {
         guard !restored, !isLoading else { return }
@@ -302,7 +303,14 @@ final class OneTapeMusicStore: ObservableObject {
     }
 
     func loadLyricsForCurrentTrack() {
-        lyricsService.load(for: player.currentTrack, client: client)
+        let track = player.currentTrack
+        let localURL: URL?
+        if let remote = track?.remote {
+            localURL = offlineCache.cachedFileURL(connectionID: remote.connectionID, songID: remote.songID)
+        } else {
+            localURL = player.currentLocalAudioURL
+        }
+        lyricsService.load(for: track, localAudioURL: localURL, client: client)
     }
 
     func offlineStatus(for collection: MusicCollection) -> NavidromeOfflineAlbumStatus? {

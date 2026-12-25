@@ -5,6 +5,7 @@ import SwiftUI
 struct OneTapeDisplay: View {
     let style: OneTapeAppearance.ScreenStyle
     var readout: OneTapePlaybackReadout = .empty
+    var lyricsState: OneTapeLyricsState = .idle
     var visualization: AudioVisualizationSignal? = nil
     var quarterTurns: Int = 0
     var lcdMaterial: OneTapeLCDMaterial = .original
@@ -26,6 +27,7 @@ struct OneTapeDisplay: View {
                 OneTapeObsidianScreenHost(
                     style: resolvedStyle,
                     readout: readout,
+                    lyricsState: lyricsState,
                     visualization: visualization,
                     isPreview: isPreview
                 )
@@ -58,6 +60,7 @@ struct OneTapeDisplay: View {
 private struct OneTapeObsidianScreenHost: View {
     let style: OneTapeAppearance.ScreenStyle
     let readout: OneTapePlaybackReadout
+    var lyricsState: OneTapeLyricsState = .idle
     var visualization: AudioVisualizationSignal?
     var isPreview: Bool
 
@@ -79,6 +82,13 @@ private struct OneTapeObsidianScreenHost: View {
             let _ = step(at: timeline.date)
             if style == .name {
                 OneTapeEditorialJCardScreen(readout: readout, state: audioState, isPreview: isPreview)
+            } else if style == .lyrics {
+                OneTapeObsidianLyricsScreen(
+                    readout: readout,
+                    lyricsState: lyricsState,
+                    state: audioState,
+                    isPreview: isPreview
+                )
             } else {
                 OneTapeObsidianInstrumentScreen(
                     style: style,

@@ -95,11 +95,13 @@ final class OneTapeStore: ObservableObject {
         // Gesture samples stay in the leaf view. Commit/persist only the released
         // endpoint, sharing the same value with the customization glass picker.
         appearance.glassOpen = open
+        flushPendingAppearanceSave()
     }
 
     func cycleScreen() {
         screenAwake.noteUserInteraction()
         appearance.screenStyle = OneTapeScreenAvailability.nextStyle(after: appearance.screenStyle)
+        flushPendingAppearanceSave()
     }
 
     func noteUserInteraction() {

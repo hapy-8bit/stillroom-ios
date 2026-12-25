@@ -5,6 +5,7 @@ import SwiftUI
 struct OneTapePlayerFace: View {
     let appearance: OneTapeAppearance
     var readout: OneTapePlaybackReadout = .empty
+    var lyricsState: OneTapeLyricsState = .idle
     var cassetteReadout: OneTapeCassetteReadout = .empty
     var customPrint: OneTapeResolvedPrint? = nil
     var artwork: UIImage? = nil
@@ -175,6 +176,7 @@ struct OneTapePlayerFace: View {
 
             Button(action: onLCD) {
                 OneTapeDisplay(style: appearance.screenStyle, readout: readout,
+                    lyricsState: lyricsState,
                     visualization: visualization, quarterTurns: quarterTurns,
                     lcdMaterial: OneTapeLCDMaterial(appearance: appearance, artworkColor: artworkColor))
                     .frame(width: 264.39, height: 165.63)

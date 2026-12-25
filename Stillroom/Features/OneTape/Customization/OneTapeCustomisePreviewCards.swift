@@ -397,6 +397,7 @@ struct OneTapeCarouselScreenCard: View {
         case .dunes: "water.waves"
         case .oscilloscope: "waveform.path.ecg"
         case .name: "text.alignleft"
+        case .lyrics: "text.quote"
         default: "waveform"
         }
     }

@@ -2,13 +2,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct OneTapeRoot: View {
-    @StateObject private var store = OneTapeStore()
-    @StateObject private var music: OneTapeMusicStore
+    @StateObject var store = OneTapeStore()
+    @StateObject var music: OneTapeMusicStore
     @StateObject private var orientation = OneTapeOrientationMonitor()
     @StateObject private var opening = OneTapeOpeningStore()
     @StateObject private var purchases = OneTapePurchaseStore()
-    @StateObject private var drawingStore = OneTapeDrawingStore()
-    @StateObject private var artworkStore = OneTapeArtworkStore()
+    @StateObject var drawingStore = OneTapeDrawingStore()
+    @StateObject var artworkStore = OneTapeArtworkStore()
     @State private var hasOpenedLibrary = false
     @State private var hasOpenedInsights = false
     @State private var albumCoverPickerVisible = false
@@ -16,7 +16,7 @@ struct OneTapeRoot: View {
     @State private var bodyArtworkColor: OneTapeTransportMaterial.RGB?
     @State private var drawingRequest: OneTapeDrawingWorkflowRequest?
     @State private var halftoneRequest: OneTapeHalftoneWorkflowRequest?
-    @State private var drawingOperationNotice: String?
+    @State var drawingOperationNotice: String?
     @State private var viewportSize: CGSize = CGSize(width: 393, height: 852)
     @State private var rootSafeAreaInsets: EdgeInsets = EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0)
     @State private var isTapeFlipped = false
@@ -34,7 +34,7 @@ struct OneTapeRoot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
-    private var menuAnimation: Animation? { reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86) }
+    var menuAnimation: Animation? { reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86) }
     private var pageCrossfadeAnimation: Animation? { reduceMotion ? nil : .easeOut(duration: 0.20) }
 
     var body: some View {
@@ -47,6 +47,7 @@ struct OneTapeRoot: View {
                 OneTapePlayerFace(
                         appearance: store.appearance,
                         readout: readout,
+                        lyricsState: music.lyricsService.state,
                         cassetteReadout: cassetteReadout,
                         customPrint: resolvedCustomPrint,
                         artwork: currentArtwork,
@@ -404,10 +405,11 @@ struct OneTapeRoot: View {
         .onChange(of: needsAudioVisualization) { _, _ in
             syncVisualizationDemand()
         }
+        .task(id: lyricsLoadTrigger) {
+            guard needsLyrics else { return }
+            music.loadLyricsForCurrentTrack()
+        }
         .task(id: music.player.currentTrack?.id) {
-            if store.panel == .lyrics {
-                music.loadLyricsForCurrentTrack()
-            }
             // A cold restore may show the player without opening the crate.
             // Load the real current cover through the existing cancelable cache.
             guard let track = music.player.currentTrack,
@@ -440,6 +442,7 @@ struct OneTapeRoot: View {
             tab: $store.customizationTab,
             geometry: geometry,
             readout: readout,
+            lyricsState: music.lyricsService.state,
             cassetteReadout: cassetteReadout,
             customPrint: resolvedCustomPrint,
             drawings: drawingStore.drawings,
@@ -548,6 +551,11 @@ struct OneTapeRoot: View {
                 trackIndex: readout.trackIndex,
                 trackCount: readout.trackCount,
                 lyricsService: music.lyricsService,
+                isLCDLyricsActive: store.appearance.screenStyle.resolvedStyle == .lyrics,
+                onPinToLCD: {
+                    store.appearance.screenStyle = .lyrics
+                    store.navigate(to: .player)
+                },
                 onSeek: { music.player.seek($0) },
                 onTogglePlayback: { transport(.play) }
             )
@@ -716,64 +724,5 @@ struct OneTapeRoot: View {
         artworkStore.notice = nil
         music.message = nil
         music.player.message = nil
-    }
-
-    private func toggleInkMode(_ drawing: OneTapeCustomDrawing) {
-        let next: OneTapeDrawingInkMode = drawing.inkMode == .tapeInk ? .originalColors : .tapeInk
-        drawingStore.updateInkMode(id: drawing.id, inkMode: next)
-    }
-
-    private func deleteDrawing(_ drawing: OneTapeCustomDrawing) {
-        drawingStore.deleteDrawing(id: drawing.id)
-        if store.appearance.customDrawingID == drawing.id {
-            store.appearance.clearCustomDrawingSelection()
-        }
-    }
-
-    private func reprintArtwork(_ artwork: OneTapeCustomArtwork) {
-        do {
-            let reprinted = try artworkStore.reprintArtwork(id: artwork.id, for: store.appearance.tapeStyle)
-            store.appearance.selectCustomArtwork(reprinted.id)
-        } catch {
-            drawingOperationNotice = error.localizedDescription
-        }
-    }
-
-    private func deleteArtwork(_ artwork: OneTapeCustomArtwork) {
-        artworkStore.deleteArtwork(id: artwork.id)
-        if store.appearance.customArtworkID == artwork.id {
-            store.appearance.clearCustomArtworkSelection()
-        }
-    }
-
-    private func playInsightAlbum(_ albumKey: String) {
-        let tracksByID = Dictionary(music.player.libraryTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        if let collection = music.albums.first(where: { album in
-            if let firstID = album.trackIDs.first, let track = tracksByID[firstID], track.albumKey == albumKey {
-                return true
-            }
-            return (album.title + "\u{001F}" + album.subtitle) == albumKey
-        }) {
-            music.selectTrack(in: collection, startAt: collection.trackIDs.first, shuffle: false)
-            withAnimation(menuAnimation) { store.navigate(to: .player) }
-            return
-        }
-        let matching = music.player.libraryTracks.filter { $0.albumKey == albumKey }
-        if let first = matching.first {
-            music.player.choose(first, in: matching, autoplay: true)
-            withAnimation(menuAnimation) { store.navigate(to: .player) }
-        }
-    }
-
-    private func playInsightTrack(_ trackID: String) {
-        if let collection = music.albums.first(where: { $0.trackIDs.contains(trackID) }) {
-            music.selectTrack(in: collection, startAt: trackID, shuffle: false)
-            withAnimation(menuAnimation) { store.navigate(to: .player) }
-            return
-        }
-        if let track = music.player.libraryTracks.first(where: { $0.id == trackID }) {
-            music.player.choose(track, in: music.player.libraryTracks, autoplay: true)
-            withAnimation(menuAnimation) { store.navigate(to: .player) }
-        }
     }
 }

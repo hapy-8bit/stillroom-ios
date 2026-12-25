@@ -8,6 +8,7 @@ struct OneTapeCustomiseOverlay: View {
     @Binding var tab: OneTapeCustomizationTab
     let geometry: GeometryProxy
     let readout: OneTapePlaybackReadout
+    var lyricsState: OneTapeLyricsState = .idle
     let cassetteReadout: OneTapeCassetteReadout
     let customPrint: OneTapeResolvedPrint?
     let drawings: [OneTapeCustomDrawing]
@@ -86,6 +87,7 @@ struct OneTapeCustomiseOverlay: View {
             appearance: $appearance,
             tab: $tab,
             readout: readout,
+            lyricsState: lyricsState,
             cassetteReadout: cassetteReadout,
             customPrint: customPrint,
             drawings: drawings,

@@ -18,14 +18,14 @@ enum OneTapeScreenCategory: String, CaseIterable, Identifiable, Sendable {
     var subtitle: String {
         switch self {
         case .readout: "原版浅灰反射像素屏"
-        case .obsidian: "黑曜石玻璃 · 零位图真实声学矢量"
+        case .obsidian: "黑曜石玻璃 · 实时歌词与零位图声学矢量"
         }
     }
 
     var allStyles: [OneTapeAppearance.ScreenStyle] {
         switch self {
         case .readout: [.lcd]
-        case .obsidian: [.meters, .waterfall, .dunes, .oscilloscope, .name]
+        case .obsidian: [.lyrics, .meters, .waterfall, .dunes, .oscilloscope, .name]
         }
     }
 

@@ -11,7 +11,7 @@ final class OneTapeScreenAvailabilityTests: XCTestCase {
 
     func testSelectableRingContainsOnlyApprovedArtAndRetainedLCDAndFox() {
         XCTAssertEqual(OneTapeScreenAvailability.selectableStyles.map(\.rawValue),
-            ["lcd", "meters", "waterfall", "dunes", "oscilloscope", "name"])
+            ["lcd", "lyrics", "meters", "waterfall", "dunes", "oscilloscope", "name"])
         let styles = OneTapeScreenAvailability.selectableStyles
         XCTAssertEqual(Set(styles.map(\.rawValue)).count, styles.count)
         var current = OneTapeAppearance.ScreenStyle.lcd
@@ -32,7 +32,7 @@ final class OneTapeScreenAvailabilityTests: XCTestCase {
     func testEveryLegacyRawIdentityStillRoundTripsWithoutBeingMigrated() throws {
         let expected = ["lcd", "fluid", "oscilloscope", "sand", "dunes", "meters", "water",
                         "iron", "name", "fox", "ink", "smoke", "growth", "harmonograph",
-                        "cover", "waterfall", "rain", "trails"]
+                        "cover", "waterfall", "rain", "trails", "lyrics"]
         XCTAssertEqual(OneTapeAppearance.ScreenStyle.allCases.map(\.rawValue), expected)
         for value in expected {
             let encoded = Data(("\"" + value + "\"").utf8)

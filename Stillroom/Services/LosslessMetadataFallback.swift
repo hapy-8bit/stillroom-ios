@@ -12,6 +12,7 @@ struct LosslessMetadataFallbackResult: Sendable {
     var trackNumber: Int?
     var discNumber: Int?
     var artworkData: Data?
+    var lyrics: String?
 }
 
 /// Bounded streaming parser that seeks past audio payloads (`data` / `SSND`)
@@ -106,6 +107,10 @@ enum LosslessMetadataFallback {
                 result.trackNumber = result.trackNumber ?? LocalAudioMetadata.position(text: value)
             case "DISCNUMBER":
                 result.discNumber = result.discNumber ?? LocalAudioMetadata.position(text: value)
+            case "SYNCEDLYRICS":
+                result.lyrics = value
+            case "LYRICS", "UNSYNCEDLYRICS":
+                result.lyrics = result.lyrics ?? value
             default: break
             }
         }
@@ -261,6 +266,9 @@ enum LosslessMetadataFallback {
                         result.artworkData = imageData
                     }
                 }
+            } else if frameID == "USLT", result.lyrics == nil,
+                      let text = decodeID3USLT(frameData)?.nonEmptyTrimmed {
+                result.lyrics = text
             } else if ["TIT2", "TPE1", "TALB", "TPE2", "TRCK", "TPOS"].contains(frameID),
                       let text = decodeID3TextFrame(frameData)?.nonEmptyTrimmed {
                 switch frameID {
@@ -278,8 +286,26 @@ enum LosslessMetadataFallback {
 
     private static func decodeID3TextFrame(_ data: Data) -> String? {
         guard data.count >= 2 else { return nil }
+        return decodeID3EncodedBytes(Data(data.dropFirst()), encoding: data[0])
+    }
+
+    private static func decodeID3USLT(_ data: Data) -> String? {
+        // ID3v2 USLT: [encoding:1][language:3][content descriptor\0(\0)][lyrics text]
+        guard data.count >= 5 else { return nil }
         let encoding = data[0]
-        let body = Data(data.dropFirst())
+        var idx = 4
+        if encoding == 1 || encoding == 2 {
+            while idx + 1 < data.count && !(data[idx] == 0 && data[idx + 1] == 0) { idx += 2 }
+            idx += 2
+        } else {
+            while idx < data.count && data[idx] != 0 { idx += 1 }
+            idx += 1
+        }
+        guard idx < data.count else { return nil }
+        return decodeID3EncodedBytes(Data(data[idx...]), encoding: encoding)
+    }
+
+    private static func decodeID3EncodedBytes(_ body: Data, encoding: UInt8) -> String? {
         switch encoding {
         case 0: return decodeLegacyText(body)
         case 1: return String(data: body, encoding: .utf16)?.trimmingNulls
@@ -369,7 +395,7 @@ enum LosslessMetadataFallback {
 private extension LosslessMetadataFallbackResult {
     var hasAnyValue: Bool {
         title != nil || artist != nil || album != nil || albumArtist != nil
-            || trackNumber != nil || discNumber != nil || artworkData != nil
+            || trackNumber != nil || discNumber != nil || artworkData != nil || lyrics != nil
     }
 }
 

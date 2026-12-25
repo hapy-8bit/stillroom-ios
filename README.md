@@ -8,6 +8,25 @@
 
 下方的记录包含历史版本与最新迭代。记录中引用的 Evidence、Artifacts、分析与生成目录为本机资料，未随公开源码上传。
 
+## 2026-12-25 LCD 微屏同步滚动歌词与本地内嵌歌词读取
+
+在本独立 iOS 工程内新增物理 LCD 屏幕内嵌滚动歌词模式并补齐本地音频内嵌歌词解析（不涉及鸿蒙与网页工程）：
+
+- **新增 `.lyrics`（「滚动歌词」）黑曜石微屏（[`OneTapeLCDLyricsProjection.swift`](Stillroom/Domain/OneTapeLCDLyricsProjection.swift)、[`OneTapeObsidianLyricsScreen.swift`](Stillroom/Features/OneTape/Player/OneTapeObsidianLyricsScreen.swift)、[`OneTapeDisplay.swift`](Stillroom/Features/OneTape/Player/OneTapeDisplay.swift)、[`OneTapeScreenAvailability.swift`](Stillroom/Domain/OneTapeScreenAvailability.swift)）**：
+  - 将滚动歌词直接做到磁带机物理 `264.39 × 165.63` pt（横屏自动旋转至 `165.63 × 264.39` pt）LCD 微屏中，纳入点击 LCD 切屏循环（紧接经典 `.lcd` 读数之后）及「自定义 → 屏幕」两层预览与选卡；
+  - 支持 LRC 时间轴逐句高亮（含前奏提示、间奏占位、双语 `\n` 主/译文分行、琥珀信号橙垂直游标与进度刻度轨）、纯文本歌词按播放进度比例推进，以及加载中/无歌词时的优雅曲目信息回退；
+  - 保留原右上角 J-Card 全屏内页歌词面板（[`OneTapeJCardLyricsView.swift`](Stillroom/Features/OneTape/Panels/OneTapeJCardLyricsView.swift)），并在顶栏新增「LCD 显示 / LCD 显示中」一键切屏入口；
+  - [`OneTapeRoot.swift`](Stillroom/Features/OneTape/OneTapeRoot.swift) 与 [`OneTapeRoot+Actions.swift`](Stillroom/Features/OneTape/OneTapeRoot+Actions.swift) 改为响应式自动加载歌词（切换到 `.lyrics` 屏幕、打开歌词页、切歌、导入新歌词或 Navidrome 连接就绪时自动刷新），[`OneTapeStore.swift`](Stillroom/State/OneTapeStore.swift) 在点击切屏与开关仓门时即时落盘。
+- **三层歌词来源与本地内嵌标签补齐（[`OneTapeLyricsService.swift`](Stillroom/Services/OneTapeLyricsService.swift)、[`LosslessMetadataFallback.swift`](Stillroom/Services/LosslessMetadataFallback.swift)、[`OneTapeMusicStore.swift`](Stillroom/State/OneTapeMusicStore.swift)）**：
+  - 优先级 1：用户导入并持久化在 `MediaOverridesStore` 中的 `.lrc` / `.txt` 歌词覆盖；
+  - 优先级 2：Navidrome OpenSubsonic `getLyricsBySongId`（优先同步歌词）→ 经典 `getLyrics` 纯文本接口；
+  - 优先级 3（本次新增）：本地音轨及 Navidrome 离线缓存音频内嵌标签自动读取——`AVURLAsset.load(.lyrics)`（MP3 `USLT` / M4A `©lyr`）与 `LosslessMetadataFallback`（FLAC Vorbis `SYNCEDLYRICS`/`LYRICS`/`UNSYNCEDLYRICS`、WAV/AIFF 内嵌 ID3v2 `USLT`）。
+- **验证与未验证边界（如实记录）**：
+  - 源码检查：`node Tools/check-source.cjs` 通过（`465` 个维护代码文件，最大 `762` 行，无超 `800` 行文件）。
+  - 针对性单元测试与视觉核验：在唯一指定模拟器 `Stillroom iPhone 16 Pro`（`77CFAADC-0D5D-4E5B-864A-B5019465A476`）通过 **13/13** 项单元测试（[`OneTapeLCDLyricsTests`](StillroomTests/OneTapeLCDLyricsTests.swift) 5/5、[`OneTapePhase2AppearanceTests`](StillroomTests/OneTapePhase2AppearanceTests.swift) 4/4、[`OneTapeScreenAvailabilityTests`](StillroomTests/OneTapeScreenAvailabilityTests.swift) 4/4），并逐张核验 `3x` 渲染图（竖屏双语同步、横屏旋转、无歌词回退态）。
+  - 模拟器安装与启动：最新 Debug 包（含 `StillroomWidget.appex`）已保留原数据覆盖安装并拉起至 `Stillroom iPhone 16 Pro`。
+  - 未验证项：未重跑全量其余单元/UI 测试套件，未在连接真实 Navidrome 服务器环境下执行端到端在线歌词拉取自动化测试，亦未做真机视觉、触觉与横竖屏实测。
+
 ## 2026-12-24 暗底精密屏、Cassette 1.0.5–1.0.8 能力对齐、两层镜头聚焦自定义与帧率优化
 
 在本独立 iOS 工程内完成多轮视觉、音频、离线能力、交互与性能优化（不涉及鸿蒙与网页工程）：

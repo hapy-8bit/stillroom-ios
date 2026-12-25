@@ -5,6 +5,7 @@ import SwiftUI
 struct OneTapeScreenPreviewHeader: View {
     let appearance: OneTapeAppearance
     var readout: OneTapePlaybackReadout = .empty
+    var lyricsState: OneTapeLyricsState = .idle
     var visualization: AudioVisualizationSignal? = nil
 
     private var lcdMaterial: OneTapeLCDMaterial {
@@ -16,6 +17,7 @@ struct OneTapeScreenPreviewHeader: View {
             OneTapeDisplay(
                 style: appearance.screenStyle,
                 readout: readout,
+                lyricsState: lyricsState,
                 visualization: visualization,
                 lcdMaterial: lcdMaterial,
                 isPreview: true

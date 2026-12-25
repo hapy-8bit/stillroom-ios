@@ -6,6 +6,7 @@ struct OneTapeCustomizationView: View {
     @Binding var appearance: OneTapeAppearance
     @Binding var tab: OneTapeCustomizationTab
     var readout: OneTapePlaybackReadout = .empty
+    var lyricsState: OneTapeLyricsState = .idle
     var cassetteReadout: OneTapeCassetteReadout = .empty
     var customPrint: OneTapeResolvedPrint? = nil
     var drawings: [OneTapeCustomDrawing] = []
@@ -51,6 +52,7 @@ struct OneTapeCustomizationView: View {
                     OneTapeScreenPreviewHeader(
                         appearance: appearance,
                         readout: readout,
+                        lyricsState: lyricsState,
                         visualization: visualization
                     )
                     .padding(.horizontal, 22)

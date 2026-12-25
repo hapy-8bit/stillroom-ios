@@ -13,6 +13,8 @@ struct OneTapeJCardLyricsView: View {
     let trackIndex: Int
     let trackCount: Int
     @ObservedObject var lyricsService: OneTapeLyricsService
+    var isLCDLyricsActive: Bool = false
+    var onPinToLCD: (() -> Void)? = nil
     let onSeek: (TimeInterval) -> Void
     let onTogglePlayback: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -122,6 +124,29 @@ struct OneTapeJCardLyricsView: View {
                 }
             }
             Spacer(minLength: 8)
+            if let onPinToLCD {
+                Button {
+                    onPinToLCD()
+                    dismiss()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "rectangle.inset.filled")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(isLCDLyricsActive ? "LCD 显示中" : "LCD 显示")
+                            .font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .foregroundStyle(isLCDLyricsActive ? .black : ivory.opacity(0.88))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(
+                        isLCDLyricsActive ? accent : Color.white.opacity(0.11),
+                        in: Capsule()
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isLCDLyricsActive ? "LCD 屏幕已开启歌词显示" : "切换 LCD 屏幕显示同步歌词")
+                .accessibilityIdentifier("lyrics.pinLCD")
+            }
             Button { dismiss() } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 13, weight: .semibold))
@@ -141,7 +166,7 @@ struct OneTapeJCardLyricsView: View {
         case .idle, .empty:
             emptyPlaceholder(
                 title: "这首曲目暂无内页歌词",
-                subtitle: "本地导入时可同行带入 .lrc / .txt 歌词文件；Navidrome 曲目会自动读取服务器内嵌或同步歌词。"
+                subtitle: "本地曲目支持自动读取 MP3/M4A/FLAC/WAV/AIFF 内嵌歌词，也可同行导入 .lrc / .txt；Navidrome 曲目会自动拉取服务器同步或纯文本歌词。"
             )
         case .loading:
             VStack(spacing: 12) {
