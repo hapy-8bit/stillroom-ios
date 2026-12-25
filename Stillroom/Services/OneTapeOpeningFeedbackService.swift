@@ -13,11 +13,11 @@ protocol OneTapeOpeningFeedbackProviding: AnyObject {
 }
 
 /// Tactile opening & splash feedback using real CC0 mechanical cassette latch audio.
-/// Never modifies AVAudioSession category, mode, or options, and falls back to quiet
-/// system sound if another app is already playing audio so cold launch never interrupts music.
+/// Uses `AVAudioPlayer` as the primary voice and never eagerly registers `SystemSoundID`
+/// clients (which can trigger CoreAudio/AudioToolbox `CA_UISoundClientBase` deadlocks
+/// when audio devices idle or switch in Simulator). Never alters `AVAudioSession`.
 @MainActor
 final class OneTapeOpeningFeedbackService: OneTapeOpeningFeedbackProviding {
-    private var tickSound: SystemSoundID = 0
     private var snapSound: SystemSoundID = 0
     private var latchSound: SystemSoundID = 0
     private var splashLatchPlayer: AVAudioPlayer?
@@ -30,25 +30,15 @@ final class OneTapeOpeningFeedbackService: OneTapeOpeningFeedbackProviding {
         lightHaptic.prepare()
         snapHaptic.prepare()
         latchHaptic.prepare()
-        if latchSound == 0 {
-            if let splash = try? loadSystemSound(named: "OneTapeSplashLatch") {
-                latchSound = splash
-            } else {
-                latchSound = try loadSystemSound(named: "OneTapePlayLatch")
-            }
-        }
-        if snapSound == 0 {
-            snapSound = (try? loadSystemSound(named: "OneTapePauseRelease")) ?? latchSound
-        }
-        if tickSound == 0 {
-            tickSound = (try? loadSystemSound(named: "OneTapeTrackStep")) ?? 0
-        }
         if splashLatchPlayer == nil {
-            splashLatchPlayer = (try? makePreparedResourcePlayer(named: "OneTapeSplashLatch", volume: 0.80))
-                ?? (try? makePreparedResourcePlayer(named: "OneTapePlayLatch", volume: 0.72))
+            splashLatchPlayer = try makePreparedResourcePlayer(named: "OneTapeSplashLatch", volume: 0.80)
+                ?? makePreparedResourcePlayer(named: "OneTapePlayLatch", volume: 0.72)
         }
         if snapPlayer == nil {
-            snapPlayer = try? makePreparedResourcePlayer(named: "OneTapePauseRelease", volume: 0.70)
+            snapPlayer = try makePreparedResourcePlayer(named: "OneTapePauseRelease", volume: 0.70)
+        }
+        guard splashLatchPlayer != nil else {
+            throw OneTapeTransportSoundError.missingResource
         }
     }
 
@@ -59,11 +49,13 @@ final class OneTapeOpeningFeedbackService: OneTapeOpeningFeedbackProviding {
 
     func snapStrip() {
         snapHaptic.impactOccurred(intensity: 0.85)
-        if !AVAudioSession.sharedInstance().isOtherAudioPlaying, let player = snapPlayer {
-            player.currentTime = 0
-            if player.play() { return }
+        if !AVAudioSession.sharedInstance().isOtherAudioPlaying {
+            if let player = snapPlayer {
+                player.currentTime = 0
+                if player.play() { return }
+            }
         }
-        if snapSound != 0 { AudioServicesPlaySystemSound(snapSound) }
+        playSystemFallbackIfSupported(named: "OneTapePauseRelease", slot: &snapSound)
     }
 
     func latch() {
@@ -78,7 +70,7 @@ final class OneTapeOpeningFeedbackService: OneTapeOpeningFeedbackProviding {
                 if player.play() { return }
             }
         }
-        if latchSound != 0 { AudioServicesPlaySystemSound(latchSound) }
+        playSystemFallbackIfSupported(named: "OneTapeSplashLatch", slot: &latchSound)
     }
 
     func stop() {
@@ -86,23 +78,21 @@ final class OneTapeOpeningFeedbackService: OneTapeOpeningFeedbackProviding {
         splashLatchPlayer = nil
         snapPlayer?.stop()
         snapPlayer = nil
-        if tickSound != 0 {
-            AudioServicesDisposeSystemSoundID(tickSound)
-            tickSound = 0
-        }
-        if snapSound != 0 && snapSound != latchSound {
-            AudioServicesDisposeSystemSoundID(snapSound)
-        }
-        snapSound = 0
-        if latchSound != 0 {
-            AudioServicesDisposeSystemSoundID(latchSound)
-            latchSound = 0
-        }
+        disposeSystemSounds()
     }
 
-    private func makePreparedResourcePlayer(named resource: String, volume: Float) throws -> AVAudioPlayer {
+    private func playSystemFallbackIfSupported(named resource: String, slot: inout SystemSoundID) {
+        #if !targetEnvironment(simulator)
+        if slot == 0 {
+            slot = (try? loadSystemSound(named: resource)) ?? 0
+        }
+        if slot != 0 { AudioServicesPlaySystemSound(slot) }
+        #endif
+    }
+
+    private func makePreparedResourcePlayer(named resource: String, volume: Float) throws -> AVAudioPlayer? {
         guard let url = Bundle.main.url(forResource: resource, withExtension: "wav") else {
-            throw OneTapeTransportSoundError.missingResource
+            return nil
         }
         let data = try Data(contentsOf: url)
         let player = try AVAudioPlayer(data: data, fileTypeHint: AVFileType.wav.rawValue)
@@ -112,6 +102,7 @@ final class OneTapeOpeningFeedbackService: OneTapeOpeningFeedbackProviding {
         return player
     }
 
+    #if !targetEnvironment(simulator)
     private func loadSystemSound(named resource: String) throws -> SystemSoundID {
         guard let url = Bundle.main.url(forResource: resource, withExtension: "wav") else {
             throw OneTapeTransportSoundError.missingResource
@@ -122,12 +113,22 @@ final class OneTapeOpeningFeedbackService: OneTapeOpeningFeedbackProviding {
         }
         return soundID
     }
+    #endif
+
+    private func disposeSystemSounds() {
+        if snapSound != 0 && snapSound != latchSound {
+            AudioServicesDisposeSystemSoundID(snapSound)
+        }
+        snapSound = 0
+        if latchSound != 0 {
+            AudioServicesDisposeSystemSoundID(latchSound)
+            latchSound = 0
+        }
+    }
 
     deinit {
-        let tick = tickSound
         let snap = snapSound
         let latch = latchSound
-        if tick != 0 { AudioServicesDisposeSystemSoundID(tick) }
         if snap != 0 && snap != latch { AudioServicesDisposeSystemSoundID(snap) }
         if latch != 0 { AudioServicesDisposeSystemSoundID(latch) }
     }

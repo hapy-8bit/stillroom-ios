@@ -369,7 +369,8 @@ final class AudioPlayback {
         guard playWanted, sessionReady, !seeking,
               let item = player.currentItem, item.status == .readyToPlay else { emit(); return }
         if pendingSeek != nil { performPendingSeek(item); return }
-        if mediaDuration > 0, player.currentTime().seconds >= mediaDuration - 0.001 {
+        let currentSeconds = player.currentTime().seconds
+        if mediaDuration > 0, currentSeconds.isFinite, currentSeconds >= mediaDuration - 0.001 {
             pendingSeek = 0
             pendingSeekRelaxed = false
             performPendingSeek(item)
@@ -381,7 +382,9 @@ final class AudioPlayback {
             player.play()
         }
         startTicker()
-        emit()
+        // Reuse the pre-play timestamp instead of synchronously re-entering
+        // FigFilePlayer's item lock while MediaToolbox applies the new rate.
+        emit(positionOverride: currentSeconds.isFinite ? max(0, currentSeconds) : nil)
     }
 
     private func canStartImmediately(_ item: AVPlayerItem) -> Bool {
@@ -448,9 +451,9 @@ final class AudioPlayback {
         if let ticker { player.removeTimeObserver(ticker); self.ticker = nil }
     }
 
-    private func emit() {
+    private func emit(positionOverride: TimeInterval? = nil) {
         guard !silentPreload else { return }
-        let rawSeconds = player.currentTime().seconds
+        let rawSeconds = positionOverride ?? player.currentTime().seconds
         let seconds: TimeInterval
         if let resume = resumeDisplayPosition, (seeking || pendingSeek != nil),
            (!rawSeconds.isFinite || rawSeconds < 0.05) {

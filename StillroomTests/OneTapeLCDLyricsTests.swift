@@ -16,11 +16,12 @@ final class OneTapeLCDLyricsTests: XCTestCase {
             state: .timed(lines), position: 1.5, duration: 60, hasTrack: true
         )
         XCTAssertEqual(intro.mode, .timed)
+        XCTAssertEqual(intro.badgeLabel, "LRC")
         XCTAssertNil(intro.lineIndex)
         XCTAssertEqual(intro.active?.isInterlude, true)
         XCTAssertEqual(intro.next, "First line")
         XCTAssertEqual(intro.nextFar, "Second line")
-        XCTAssertEqual(intro.counterLabel, "L--/04")
+        XCTAssertEqual(intro.counterLabel, "--/04")
 
         let bilingual = OneTapeLCDLyricsProjection.project(
             state: .timed(lines), position: 12.0, duration: 60, hasTrack: true
@@ -32,7 +33,14 @@ final class OneTapeLCDLyricsTests: XCTestCase {
         XCTAssertEqual(bilingual.active?.isInterlude, false)
         XCTAssertEqual(bilingual.next, "·  ·  ·")
         XCTAssertEqual(bilingual.nextFar, "Final line")
-        XCTAssertEqual(bilingual.counterLabel, "L02/04")
+        XCTAssertEqual(bilingual.counterLabel, "02/04")
+
+        let reel = OneTapeLCDLyricsProjection.projectReel(
+            state: .timed(lines), position: 13.0, duration: 60, hasTrack: true
+        )
+        XCTAssertEqual(reel.activeIndex, 1)
+        XCTAssertEqual(reel.scrollPosition, 1.0, accuracy: 0.001)
+        XCTAssertEqual(reel.activeLineProgress, 0.5, accuracy: 0.001)
 
         let interlude = OneTapeLCDLyricsProjection.project(
             state: .timed(lines), position: 17.0, duration: 60, hasTrack: true
@@ -42,30 +50,33 @@ final class OneTapeLCDLyricsTests: XCTestCase {
         XCTAssertEqual(interlude.next, "Final line")
     }
 
-    func testPlainProjectionAdvancesProportionallyWithTrackProgress() {
-        let plain = ["第一句", "第二句", "第三句", "第四句"]
-        let early = OneTapeLCDLyricsProjection.project(
-            state: .plain(plain), position: 10, duration: 100, hasTrack: true
-        )
-        XCTAssertEqual(early.mode, .plain)
-        XCTAssertEqual(early.badgeLabel, "TEXT")
-        XCTAssertEqual(early.lineIndex, 0)
-        XCTAssertEqual(early.active?.primary, "第一句")
-        XCTAssertEqual(early.next, "第二句")
+    func testPlainReelScrollsContinuouslyWithPlaybackProgress() {
+        let plain = ["can you feel the pain", "of the sad sad robot", "driving him insane", "every single day"]
 
-        let mid = OneTapeLCDLyricsProjection.project(
-            state: .plain(plain), position: 60, duration: 100, hasTrack: true
+        let start = OneTapeLCDLyricsProjection.projectReel(
+            state: .plain(plain), position: 0, duration: 120, hasTrack: true
         )
-        XCTAssertEqual(mid.lineIndex, 2)
-        XCTAssertEqual(mid.previous, "第二句")
-        XCTAssertEqual(mid.active?.primary, "第三句")
-        XCTAssertEqual(mid.next, "第四句")
+        XCTAssertEqual(start.mode, .plain)
+        XCTAssertEqual(start.badgeLabel, "TXT")
+        XCTAssertEqual(start.scrollPosition, 0.0, accuracy: 0.001)
+        XCTAssertEqual(start.activeIndex, 0)
 
-        let end = OneTapeLCDLyricsProjection.project(
-            state: .plain(plain), position: 100, duration: 100, hasTrack: true
+        let mid = OneTapeLCDLyricsProjection.projectReel(
+            state: .plain(plain), position: 50, duration: 120, hasTrack: true
         )
-        XCTAssertEqual(end.lineIndex, 3)
-        XCTAssertEqual(end.active?.primary, "第四句")
+        XCTAssertEqual(mid.scrollPosition, (50.0 / 120.0) * 3.0, accuracy: 0.001)
+        XCTAssertEqual(mid.activeIndex, 1)
+
+        let later = OneTapeLCDLyricsProjection.projectReel(
+            state: .plain(plain), position: 65, duration: 120, hasTrack: true
+        )
+        XCTAssertGreaterThan(later.scrollPosition, mid.scrollPosition)
+
+        let end = OneTapeLCDLyricsProjection.projectReel(
+            state: .plain(plain), position: 120, duration: 120, hasTrack: true
+        )
+        XCTAssertEqual(end.scrollPosition, 3.0, accuracy: 0.001)
+        XCTAssertEqual(end.activeIndex, 3)
     }
 
     func testPreviewUsesLiveLyricsWhenAvailableAndFallsBackToShowcaseOtherwise() {
@@ -89,13 +100,12 @@ final class OneTapeLCDLyricsTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        // Minimal valid FLAC header + Vorbis Comment block containing synced LRC.
         let flacURL = dir.appendingPathComponent("sample.flac")
         let lrc = "[00:01.00]夜航开始了\n[00:04.50]磁带正在旋转"
         let comment = "LYRICS=" + lrc
         var vorbis = Data()
-        vorbis.append(contentsOf: [0, 0, 0, 0]) // vendor length = 0
-        vorbis.append(contentsOf: [1, 0, 0, 0]) // 1 comment
+        vorbis.append(contentsOf: [0, 0, 0, 0])
+        vorbis.append(contentsOf: [1, 0, 0, 0])
         let commentData = Data(comment.utf8)
         var len = UInt32(commentData.count).littleEndian
         withUnsafeBytes(of: &len) { vorbis.append(contentsOf: $0) }
@@ -103,7 +113,7 @@ final class OneTapeLCDLyricsTests: XCTestCase {
 
         var flac = Data("fLaC".utf8)
         let blockLen = vorbis.count
-        flac.append(0x80 | 0x04) // isLast | VORBIS_COMMENT
+        flac.append(0x80 | 0x04)
         flac.append(UInt8((blockLen >> 16) & 0xFF))
         flac.append(UInt8((blockLen >> 8) & 0xFF))
         flac.append(UInt8(blockLen & 0xFF))
@@ -113,11 +123,10 @@ final class OneTapeLCDLyricsTests: XCTestCase {
         let flacMeta = try XCTUnwrap(LosslessMetadataFallback.read(url: flacURL))
         XCTAssertEqual(flacMeta.lyrics, lrc)
 
-        // Minimal WAV with embedded ID3v2.3 chunk containing UTF-8 USLT lyrics frame.
         let wavURL = dir.appendingPathComponent("sample.wav")
-        var usltBody = Data([0x03]) // UTF-8
+        var usltBody = Data([0x03])
         usltBody.append(contentsOf: "chi".utf8)
-        usltBody.append(0x00) // empty descriptor
+        usltBody.append(0x00)
         usltBody.append(contentsOf: "纯文本内嵌歌词\n第二行".utf8)
 
         var frame = Data("USLT".utf8)
@@ -128,7 +137,7 @@ final class OneTapeLCDLyricsTests: XCTestCase {
 
         let id3Size = frame.count
         var id3 = Data("ID3".utf8)
-        id3.append(contentsOf: [3, 0, 0]) // v2.3.0
+        id3.append(contentsOf: [3, 0, 0])
         id3.append(UInt8((id3Size >> 21) & 0x7F))
         id3.append(UInt8((id3Size >> 14) & 0x7F))
         id3.append(UInt8((id3Size >> 7) & 0x7F))
@@ -152,20 +161,34 @@ final class OneTapeLCDLyricsTests: XCTestCase {
     }
 
     @MainActor
-    func testLyricsDisplayRendersBothPortraitAndLandscapeOrientations() throws {
+    func testPixelLyricsDisplayRendersTimedPlainLandscapeAndEmptyStates() throws {
         let readout = OneTapePlaybackReadout(
-            title: "夜航信号", artist: "Stillroom Band",
-            positionSeconds: 12, durationSeconds: 210,
+            title: "sad robot", artist: "pornophonique",
+            positionSeconds: 54, durationSeconds: 240,
             isPlaying: true, isPreparing: false,
             trackIndex: 0, trackCount: 8, trackID: "track-1"
         )
-        let state: OneTapeLyricsState = .timed([
-            LyricLine(id: 0, time: 4, text: "前一句微光"),
-            LyricLine(id: 1, time: 10, text: "磁带在黑曜石屏中轻转\nTape spinning softly"),
-            LyricLine(id: 2, time: 16, text: "下一句在前方等待")
+        let timedState: OneTapeLyricsState = .timed([
+            LyricLine(id: 0, time: 45, text: "CAN YOU FEEL THE PAIN"),
+            LyricLine(id: 1, time: 51, text: "OF THE SAD SAD ROBOT\n悲伤机器人的低语"),
+            LyricLine(id: 2, time: 59, text: "DRIVING HIM INSANE")
+        ])
+        let plainState: OneTapeLyricsState = .plain([
+            "deep inside his circuits",
+            "can you feel the pain",
+            "of the sad sad robot",
+            "driving him insane",
+            "waiting for a friend"
         ])
 
-        for turns in [0, 1] {
+        let cases: [(String, OneTapeLyricsState, Int)] = [
+            ("pixel-lyrics-timed-turn0", timedState, 0),
+            ("pixel-lyrics-plain-turn0", plainState, 0),
+            ("pixel-lyrics-timed-turn1", timedState, 1),
+            ("pixel-lyrics-empty", .empty, 0)
+        ]
+
+        for (name, state, turns) in cases {
             let view = OneTapeDisplay(
                 style: .lyrics,
                 readout: readout,
@@ -175,28 +198,13 @@ final class OneTapeLCDLyricsTests: XCTestCase {
             )
             let renderer = ImageRenderer(content: view)
             renderer.scale = 3.0
-            let image = try XCTUnwrap(renderer.cgImage, "Failed to render .lyrics display at quarterTurns=\(turns)")
+            let image = try XCTUnwrap(renderer.cgImage, "Failed to render \(name)")
             XCTAssertGreaterThan(image.width, 600)
             XCTAssertGreaterThan(image.height, 400)
             let attachment = XCTAttachment(image: UIImage(cgImage: image))
-            attachment.name = "lcd-lyrics-turn-\(turns)"
+            attachment.name = name
             attachment.lifetime = .keepAlways
             add(attachment)
         }
-
-        let emptyView = OneTapeDisplay(
-            style: .lyrics,
-            readout: readout,
-            lyricsState: .empty,
-            quarterTurns: 0,
-            isPreview: false
-        )
-        let emptyRenderer = ImageRenderer(content: emptyView)
-        emptyRenderer.scale = 3.0
-        let emptyImage = try XCTUnwrap(emptyRenderer.cgImage, "Failed to render .lyrics empty fallback")
-        let emptyAttachment = XCTAttachment(image: UIImage(cgImage: emptyImage))
-        emptyAttachment.name = "lcd-lyrics-empty"
-        emptyAttachment.lifetime = .keepAlways
-        add(emptyAttachment)
     }
 }

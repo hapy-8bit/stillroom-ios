@@ -15,7 +15,8 @@ struct OneTapeDisplay: View {
     @Environment(\.scenePhase) private var scenePhase
 
     private var resolvedStyle: OneTapeAppearance.ScreenStyle { style.resolvedStyle }
-    private var isObsidian: Bool { resolvedStyle != .lcd }
+    private var isReflectiveLCD: Bool { resolvedStyle == .lcd || resolvedStyle == .lyrics }
+    private var isObsidian: Bool { !isReflectiveLCD }
 
     var body: some View {
         ZStack {
@@ -23,11 +24,19 @@ struct OneTapeDisplay: View {
             if resolvedStyle == .lcd {
                 OneTapeEmptyLCD(readout: readout, quarterTurns: quarterTurns, material: lcdMaterial)
                 OneTapeLCDGlassOverlay()
+            } else if resolvedStyle == .lyrics {
+                OneTapePixelLyricsLCD(
+                    readout: readout,
+                    lyricsState: lyricsState,
+                    quarterTurns: quarterTurns,
+                    material: lcdMaterial,
+                    isPreview: isPreview
+                )
+                OneTapeLCDGlassOverlay()
             } else {
                 OneTapeObsidianScreenHost(
                     style: resolvedStyle,
                     readout: readout,
-                    lyricsState: lyricsState,
                     visualization: visualization,
                     isPreview: isPreview
                 )
@@ -60,7 +69,6 @@ struct OneTapeDisplay: View {
 private struct OneTapeObsidianScreenHost: View {
     let style: OneTapeAppearance.ScreenStyle
     let readout: OneTapePlaybackReadout
-    var lyricsState: OneTapeLyricsState = .idle
     var visualization: AudioVisualizationSignal?
     var isPreview: Bool
 
@@ -82,13 +90,6 @@ private struct OneTapeObsidianScreenHost: View {
             let _ = step(at: timeline.date)
             if style == .name {
                 OneTapeEditorialJCardScreen(readout: readout, state: audioState, isPreview: isPreview)
-            } else if style == .lyrics {
-                OneTapeObsidianLyricsScreen(
-                    readout: readout,
-                    lyricsState: lyricsState,
-                    state: audioState,
-                    isPreview: isPreview
-                )
             } else {
                 OneTapeObsidianInstrumentScreen(
                     style: style,

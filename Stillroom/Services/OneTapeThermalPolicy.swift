@@ -30,7 +30,7 @@ final class OneTapeThermalPolicy: ObservableObject {
     /// Adaptive frame interval for dark-glass vector instruments.
     func screenFrameInterval(for style: OneTapeAppearance.ScreenStyle) -> TimeInterval {
         switch style.resolvedStyle {
-        case .name, .lyrics:
+        case .name:
             return isConstrained ? (1.0 / 15.0) : (1.0 / 24.0)
         case .meters, .dunes:
             return isConstrained ? (1.0 / 24.0) : (1.0 / 36.0)

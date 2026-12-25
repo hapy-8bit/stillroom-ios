@@ -241,7 +241,8 @@ enum OneTapeCustomiseCarouselCatalog {
 
         case .screen:
             return OneTapeScreenAvailability.selectableStyles.map { style in
-                Entry(id: style.rawValue, title: style.customizationTitle, studioMarker: style != .lcd) {
+                Entry(id: style.rawValue, title: style.customizationTitle,
+                      studioMarker: style != .lcd && style != .lyrics) {
                     $0.screenStyle = style
                 }
             }

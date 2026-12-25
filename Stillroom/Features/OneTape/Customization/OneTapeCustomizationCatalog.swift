@@ -67,7 +67,7 @@ extension OneTapeAppearance.ScreenStyle {
         case .waterfall: "建筑频谱"
         case .rain: "雨窗"
         case .trails: "轨迹"
-        case .lyrics: "滚动歌词"
+        case .lyrics: "像素歌词"
         }
     }
 
@@ -91,7 +91,7 @@ extension OneTapeAppearance.ScreenStyle {
         case .harmonograph: "双摆机械螺旋曲线。"
         case .rain: "雨滴滑过烟青色玻璃。"
         case .trails: "细金光线轨迹余辉。"
-        case .lyrics: "黑曜石微屏同步滚动歌词，支持 LRC 时间轴、双语译文、纯文本渐进与本地/内嵌/Navidrome 歌词。"
+        case .lyrics: "浅灰反射像素屏，采用读数同款像素字体与点阵进度框，随播放进度平滑滚动歌词。"
         }
     }
 

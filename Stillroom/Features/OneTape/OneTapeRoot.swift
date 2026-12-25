@@ -572,7 +572,8 @@ struct OneTapeRoot: View {
     private var needsAudioVisualization: Bool {
         guard !opening.isVisible, !reduceMotion, scenePhase == .active,
               store.presentation.destination == .player else { return false }
-        if store.appearance.screenStyle.resolvedStyle != .lcd { return true }
+        let style = store.appearance.screenStyle.resolvedStyle
+        if style != .lcd && style != .lyrics { return true }
         return store.appearance.bodyMaterial?.usesAudio == true
     }
 

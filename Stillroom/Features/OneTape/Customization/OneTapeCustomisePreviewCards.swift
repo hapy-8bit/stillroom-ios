@@ -387,7 +387,7 @@ struct OneTapeCarouselBodyDeckCard: View {
 struct OneTapeCarouselScreenCard: View {
     let style: OneTapeAppearance.ScreenStyle
 
-    private var isLightLCD: Bool { style == .lcd }
+    private var isLightLCD: Bool { style == .lcd || style == .lyrics }
 
     private var symbolName: String {
         switch style {
