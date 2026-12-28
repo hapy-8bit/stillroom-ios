@@ -17,6 +17,9 @@ final class MusicImportCoordinator: ObservableObject {
     @Published private(set) var completed = 0
     @Published private(set) var total = 0
     @Published private(set) var addedBytes: Int64 = 0
+    @Published private(set) var lastCommittedTrackIDs: [String] = []
+    @Published private(set) var batchAlbumOverride = ""
+    @Published private(set) var batchArtistOverride = ""
 
     private let repository: LibraryRepository
     private let staging: ImportStaging
@@ -25,6 +28,7 @@ final class MusicImportCoordinator: ObservableObject {
     private let commitLyrics: LyricCommit
     private let commitCover: CoverCommit
     private var items: [PreparedImportItem] = []
+    private var originalTrackMeta: [UUID: (album: String, artist: String, albumArtist: String?)] = [:]
     private var audioChoices: [UUID: String] = [:]
     private enum Selection { case target(UUID), skip }
     private var companionChoices: [UUID: Selection] = [:]
@@ -51,7 +55,36 @@ final class MusicImportCoordinator: ObservableObject {
     var isReplacementMode: Bool { replacement != nil }
     var stagedItemCount: Int { items.count }
     var validAudioCount: Int { audioRows.filter(\.valid).count }
+    var newAudioCount: Int { audioRows.filter { $0.valid && $0.requiresCopy }.count }
     var coverReadyAudioCount: Int { audioRows.filter { $0.valid && effectiveArtworkData(for: $0) != nil }.count }
+    var unresolvedCompanionCount: Int {
+        companions.filter { [.unmatched, .ambiguous, .conflict].contains($0.state) }.count
+    }
+    var hasBatchMetadataOverride: Bool {
+        !batchAlbumOverride.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !batchArtistOverride.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    var previewAlbumSummaries: [ImportAlbumGroupSummary] {
+        let valid = audioRows.filter(\.valid)
+        var order: [String] = []
+        var grouped: [String: [ImportAudioPreview]] = [:]
+        for row in valid {
+            let key = albumKey(for: row) ?? row.albumTitle
+            if grouped[key] == nil { order.append(key) }
+            grouped[key, default: []].append(row)
+        }
+        return order.compactMap { key in
+            guard let rows = grouped[key], let first = rows.first else { return nil }
+            let coverCount = rows.filter { effectiveArtworkData(for: $0) != nil }.count
+            return ImportAlbumGroupSummary(
+                id: key,
+                albumTitle: first.albumTitle.isEmpty ? first.name : first.albumTitle,
+                artistName: first.artistName.isEmpty ? "未知艺术家" : first.artistName,
+                trackCount: rows.count,
+                coverReadyCount: coverCount
+            )
+        }
+    }
     var canConfirm: Bool {
         !busy && phase == .preview && !items.isEmpty && audioRows.contains(where: \.valid) &&
             !audioRows.contains(where: { $0.existingChoices.count > 1 && $0.targetTrackID == nil }) &&
@@ -90,6 +123,7 @@ final class MusicImportCoordinator: ObservableObject {
         guard !busy else { cancelled = true; return }
         do { try await staging.cleanup() } catch { self.error = "临时预览未完全清理，请重试。"; return }
         items = []; audioRows = []; companions = []; results = []
+        originalTrackMeta = [:]; batchAlbumOverride = ""; batchArtistOverride = ""; lastCommittedTrackIDs = []
         audioChoices = [:]; companionChoices = [:]; coverScopes = [:]; replacement = nil
         phase = .choice; error = ""; activeName = ""; completed = 0; total = 0; addedBytes = 0
     }
@@ -176,6 +210,10 @@ final class MusicImportCoordinator: ObservableObject {
                 if let replacement, item.kind != replacement.kind {
                     item.error = "文件类型与本次要补充的资料不符，请重新选择。"
                 }
+                if let track = item.track {
+                    originalTrackMeta[item.id] = (track.album, track.artist, track.albumArtist)
+                    item.track = applyingBatchOverrides(to: track)
+                }
                 items.append(item); completed += 1
             }
             if cancelled && !append {
@@ -217,6 +255,83 @@ final class MusicImportCoordinator: ObservableObject {
               row.canChooseAlbumScope, row.selectedAudioID != nil else { return }
         coverScopes[itemID] = album
         rebuildPreview()
+    }
+
+    /// Explicit user action skipping all remaining unmatched, ambiguous, or conflicting companions
+    /// (such as folder README.txt or extra booklet images) without ever auto-skipping silently.
+    func skipUnresolvedCompanions() {
+        guard !busy, phase == .preview else { return }
+        var changed = false
+        for row in companions where [.unmatched, .ambiguous, .conflict].contains(row.state) {
+            companionChoices[row.id] = .skip
+            coverScopes[row.id] = false
+            changed = true
+        }
+        if changed {
+            error = ""
+            rebuildPreview()
+        }
+    }
+
+    /// Removes one staged audio item from the current preview batch without touching source files.
+    func removeAudioItem(id: UUID) {
+        guard !busy, phase == .preview, replacement == nil else { return }
+        guard items.contains(where: { $0.id == id && $0.kind == .audio }) else { return }
+        items.removeAll { $0.id == id }
+        originalTrackMeta[id] = nil
+        audioChoices[id] = nil
+        for (compID, choice) in companionChoices {
+            if case .target(let targetID) = choice, targetID == id {
+                companionChoices[compID] = nil
+                coverScopes[compID] = nil
+            }
+        }
+        if items.allSatisfy({ $0.kind != .audio }) {
+            Task { await reset() }
+            return
+        }
+        error = ""
+        rebuildPreview()
+    }
+
+    /// Unifies album and/or artist metadata across newly staged local tracks in this batch
+    /// so loose files become one clean cassette album before commit.
+    func applyBatchMetadata(albumTitle: String?, artistName: String?) {
+        guard !busy, phase == .preview, replacement == nil else { return }
+        batchAlbumOverride = albumTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        batchArtistOverride = artistName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        reapplyBatchMetadataToItems()
+        rebuildPreview()
+    }
+
+    func clearBatchMetadataOverrides() {
+        guard !busy, phase == .preview, replacement == nil else { return }
+        batchAlbumOverride = ""
+        batchArtistOverride = ""
+        reapplyBatchMetadataToItems()
+        rebuildPreview()
+    }
+
+    private func reapplyBatchMetadataToItems() {
+        for index in items.indices where items[index].kind == .audio {
+            guard var track = items[index].track else { continue }
+            if let original = originalTrackMeta[items[index].id] {
+                track.album = original.album
+                track.artist = original.artist
+                track.albumArtist = original.albumArtist
+            }
+            items[index].track = applyingBatchOverrides(to: track)
+        }
+    }
+
+    private func applyingBatchOverrides(to track: Track) -> Track {
+        var result = track
+        if !batchAlbumOverride.isEmpty { result.album = batchAlbumOverride }
+        if !batchArtistOverride.isEmpty {
+            result.artist = batchArtistOverride
+            result.albumArtist = batchArtistOverride
+        }
+        return result
     }
 
     private func rebuildPreview() {
@@ -353,8 +468,10 @@ final class MusicImportCoordinator: ObservableObject {
         guard before == previewIdentity else { error = "曲库目标已变化，请重新核对上方预览；尚未开始导入。"; return }
         guard canConfirm else { error = ImportPreviewError.unresolved.localizedDescription; return }
         cancelled = false; busy = true; phase = .importing; results = []; error = ""
+        lastCommittedTrackIDs = []
         completed = 0; total = items.count
         var targets: [UUID: String] = [:]
+        var committedOrder: [String] = []
         if let replacement { targets[replacement.slot] = replacement.trackID }
         if replacement == nil {
             for audio in audioRows {
@@ -373,6 +490,7 @@ final class MusicImportCoordinator: ObservableObject {
                     }
                     guard liveTracks().contains(where: { $0.id == target }) else { throw ImportPreviewError.targetChanged }
                     targets[audio.id] = target
+                    if !committedOrder.contains(target) { committedOrder.append(target) }
                     let inserted = audio.requiresCopy && items.first(where: { $0.id == audio.id })?.track?.id == target
                     results.append(MusicImportResult(id: audio.id, name: audio.name, state: inserted ? .success : .skipped,
                         message: (inserted ? "音乐已保存到本机" : "重复音频已复用，继续补充资料") +
@@ -399,6 +517,7 @@ final class MusicImportCoordinator: ObservableObject {
             } catch { fail(row.id, row.name, error) }
             completed += 1
         }
+        lastCommittedTrackIDs = committedOrder
         if cancelled { error = "已取消剩余项目；已经保存的音乐和资料保留。" }
         do { try await staging.cleanup() } catch { self.error += " 临时预览尚未完全清理，请重试。" }
         phase = .result; busy = false

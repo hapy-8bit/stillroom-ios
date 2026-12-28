@@ -263,4 +263,54 @@ final class ImportPreviewTests: XCTestCase {
         await env.coordinator.confirm()
         XCTAssertEqual(env.tracks.count, 1)
     }
+
+    func testSkipUnresolvedCompanionsAllowsOneTapConfirmWhileKeepingMatchedOnes() async throws {
+        let env = try Harness()
+        let audio = try env.audio("Song.wav")
+        let matched = try env.text("Song.lrc", "[00:01]匹配歌词")
+        let readme = try env.text("README.txt", "album notes")
+        let extra = try env.text("Other.lrc", "[00:02]无关歌词")
+        await env.coordinator.prepare(urls: [audio, matched, readme, extra])
+        XCTAssertEqual(env.coordinator.unresolvedCompanionCount, 2)
+        XCTAssertFalse(env.coordinator.canConfirm)
+
+        env.coordinator.skipUnresolvedCompanions()
+        XCTAssertEqual(env.coordinator.unresolvedCompanionCount, 0)
+        XCTAssertTrue(env.coordinator.canConfirm)
+        await env.coordinator.confirm()
+        XCTAssertEqual(env.tracks.count, 1)
+        XCTAssertEqual(env.lyricTargets.count, 1)
+        XCTAssertEqual(env.coordinator.lastCommittedTrackIDs, env.tracks.map(\.id))
+    }
+
+    func testBatchMetadataUnifiesLooseTracksIntoOneCassetteAndCanResetCleanly() async throws {
+        let env = try Harness()
+        let first = try env.audio("TrackA.wav", resource: "sea.wav")
+        let second = try env.audio("TrackB.wav", resource: "window.wav")
+        await env.coordinator.prepare(urls: [first, second])
+        XCTAssertEqual(env.coordinator.previewAlbumSummaries.count, 2)
+
+        env.coordinator.applyBatchMetadata(albumTitle: "Late Night Tape", artistName: "Stillroom Duo")
+        XCTAssertEqual(env.coordinator.previewAlbumSummaries.count, 1)
+        XCTAssertEqual(env.coordinator.previewAlbumSummaries.first?.albumTitle, "Late Night Tape")
+        XCTAssertEqual(env.coordinator.previewAlbumSummaries.first?.artistName, "Stillroom Duo")
+        XCTAssertEqual(env.coordinator.previewAlbumSummaries.first?.trackCount, 2)
+
+        // Removing one track updates preview count without corrupting the remaining item.
+        let removeID = try XCTUnwrap(env.coordinator.audioRows.last?.id)
+        env.coordinator.removeAudioItem(id: removeID)
+        XCTAssertEqual(env.coordinator.validAudioCount, 1)
+
+        // Clearing overrides restores the original parsed metadata cleanly.
+        env.coordinator.clearBatchMetadataOverrides()
+        XCTAssertFalse(env.coordinator.hasBatchMetadataOverride)
+        XCTAssertNotEqual(env.coordinator.audioRows.first?.albumTitle, "Late Night Tape")
+
+        env.coordinator.applyBatchMetadata(albumTitle: "Late Night Tape", artistName: "Stillroom Duo")
+        await env.coordinator.confirm()
+        XCTAssertEqual(env.tracks.count, 1)
+        XCTAssertEqual(env.tracks.first?.album, "Late Night Tape")
+        XCTAssertEqual(env.tracks.first?.artist, "Stillroom Duo")
+        XCTAssertEqual(env.coordinator.lastCommittedTrackIDs, env.tracks.map(\.id))
+    }
 }

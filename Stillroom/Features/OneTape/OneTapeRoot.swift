@@ -21,6 +21,7 @@ struct OneTapeRoot: View {
     @State private var rootSafeAreaInsets: EdgeInsets = EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0)
     @State private var isTapeFlipped = false
     @State private var flipAudioTask: Task<Void, Never>?
+    @State private var sourcesDetent: PresentationDetent = .medium
 
     @MainActor
     init(music: OneTapeMusicStore? = nil) {
@@ -280,6 +281,11 @@ struct OneTapeRoot: View {
             store.closeCustomization()
             store.navigate(to: .player)
         }
+        .onChange(of: store.panel) { _, panel in
+            if panel == .sources {
+                sourcesDetent = music.player.importCoordinator.phase == .preview ? .large : .medium
+            }
+        }
         .sheet(item: Binding(get: { store.panel }, set: { store.panel = $0 })) { panel in
             panelContent(panel)
         }
@@ -519,9 +525,16 @@ struct OneTapeRoot: View {
                 .presentationDragIndicator(.hidden)
                 .presentationCornerRadius(30)
         case .sources:
+            let localTracks = music.player.libraryTracks.filter { $0.remote == nil }
+            let localAlbums = music.albums.filter { $0.remoteID.isEmpty }
             OneTapeSourcesView(
-                connection: music.connection, albumCount: music.sourceAlbumCount,
-                trackCount: music.sourceTrackCount, offlineCacheBytes: music.offlineCache.totalBytes,
+                importCoordinator: music.player.importCoordinator,
+                connection: music.connection,
+                localAlbumCount: localAlbums.count,
+                localTrackCount: localTracks.count,
+                albumCount: music.sourceAlbumCount,
+                trackCount: music.sourceTrackCount,
+                offlineCacheBytes: music.offlineCache.totalBytes,
                 isLoading: music.isLoading, isDisconnecting: music.isDisconnecting,
                 progressText: music.progress ?? "", message: music.message,
                 onConnect: { address, username, password in
@@ -530,17 +543,23 @@ struct OneTapeRoot: View {
                 onRefresh: { Task { await music.refresh() } },
                 onDisconnect: { Task { await music.disconnect() } },
                 onCancel: music.cancel,
-                onLocal: { store.present(.localImport) },
                 onOpenLibrary: { store.panel = nil; store.navigate(to: .library) },
-                onClearOfflineCache: music.clearAllRemoteCache
+                onPlayImported: playImportedTracks,
+                onClearOfflineCache: music.clearAllRemoteCache,
+                onExpandSheet: { sourcesDetent = .large }
             )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(30)
+            .presentationDetents([.medium, .large], selection: $sourcesDetent)
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(30)
         case .localImport:
-            MusicImportScreen(coordinator: music.player.importCoordinator, presentation: .oneTape)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
+            MusicImportScreen(
+                coordinator: music.player.importCoordinator,
+                presentation: .oneTape,
+                onPlayImported: playImportedTracks,
+                onOpenLibrary: { store.panel = nil; store.navigate(to: .library) }
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
         case .lyrics:
             OneTapeJCardLyricsView(
                 track: music.player.currentTrack,

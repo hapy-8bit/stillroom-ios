@@ -84,4 +84,20 @@ extension OneTapeRoot {
             withAnimation(menuAnimation) { store.navigate(to: .player) }
         }
     }
+
+    func playImportedTracks(_ trackIDs: [String]) {
+        guard let firstID = trackIDs.first else { return }
+        store.panel = nil
+        if let collection = music.albums.first(where: { $0.trackIDs.contains(firstID) }) {
+            music.selectTrack(in: collection, startAt: firstID, shuffle: false)
+            withAnimation(menuAnimation) { store.navigate(to: .player) }
+            return
+        }
+        let byID = Dictionary(music.player.libraryTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let imported = trackIDs.compactMap { byID[$0] }
+        if let first = imported.first {
+            music.player.choose(first, in: imported, autoplay: true)
+            withAnimation(menuAnimation) { store.navigate(to: .player) }
+        }
+    }
 }

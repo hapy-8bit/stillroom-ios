@@ -60,6 +60,15 @@ struct ImportAudioTarget: Identifiable, Sendable {
     let title: String
 }
 
+/// Grouped cassette album summary shown in the import preview before commit.
+struct ImportAlbumGroupSummary: Identifiable, Equatable, Sendable {
+    let id: String
+    let albumTitle: String
+    let artistName: String
+    let trackCount: Int
+    let coverReadyCount: Int
+}
+
 struct ImportCompanionPreview: Identifiable, Sendable {
     let id: UUID
     let name: String

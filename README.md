@@ -8,6 +8,24 @@
 
 下方的记录包含历史版本与最新迭代。记录中引用的 Evidence、Artifacts、分析与生成目录为本机资料，未随公开源码上传。
 
+## 2026-12-28 磁带架右下角导入中心重构、散歌合并磁带与一键闭环体验优化
+
+在本独立 iOS 工程内优化磁带架右下角 `+` 导入链路（不涉及鸿蒙与网页工程）：
+
+- **单弹窗直达导入中心（[`OneTapeSourcesView.swift`](Stillroom/Features/OneTape/OneTapeSourcesView.swift)、[`OneTapeRoot.swift`](Stillroom/Features/OneTape/OneTapeRoot.swift)）**：
+  - 将原双层弹窗折返改为单一 `NavigationStack` 暗黑工业风导入中心（默认中屏弹出，进入导入/服务器子页自动平滑展开至大屏）；
+  - 首屏直接提供 **「整专文件夹」** 与 **「多选文件」** 两张一键直达卡（点按自动拉起系统文件/文件夹选择器，不再经中转页），保留 `source.local` 全部选项入口，并在已有未确认暂存项时展示 **「继续上次导入预览」** 横幅；
+  - Navidrome 卡片直接显示连接绿点、专辑/曲目/离线缓存统计、实时同步进度与 **一键「刷新」** 按钮；底部汇总本机已有磁带与曲目数。
+- **预览页增强与安全闭环（[`MusicImportCoordinator.swift`](Stillroom/State/MusicImportCoordinator.swift)、[`ImportPreview.swift`](Stillroom/Domain/ImportPreview.swift)、[`MusicImportScreen.swift`](Stillroom/Features/Library/MusicImportScreen.swift)、[`MusicImportPreviewCards.swift`](Stillroom/Features/Library/MusicImportPreviewCards.swift)、[`OneTapeRoot+Actions.swift`](Stillroom/Features/OneTape/OneTapeRoot+Actions.swift)）**：
+  - **散歌合并为一盘磁带**：预览页展示按专辑分组的磁带摘要（`previewAlbumSummaries`），提供内联 **「合并磁带 / 修改信息」** 卡片统一设置本批新曲的专辑名与艺人（支持一键恢复原标签，合并后相册选封面自动套用到整盘磁带）；
+  - **一键显式跳过未匹配配套文件**：遇到目录里多出的 `README.txt`、额外内页图等阻塞确认的未匹配/冲突项时，保留不静默跳过的安全规则，提供 **「全部跳过」** 按钮一步放行（`skipUnresolvedCompanions()`）；
+  - **预览快捷操作与结果闭环**：支持每行移除单个暂存曲目（`removeAudioItem`）、预览页直接追加文件或文件夹，以及入库完成后 **「立即装入播放」**（`playImportedTracks`）、**「查看磁带架」** 与 **「再添加一批」**。
+- **验证与未验证边界（如实记录）**：
+  - 源码检查：`node Tools/check-source.cjs` 通过（`466` 个维护代码文件，最大 `762` 行，无超 `800` 行文件）。
+  - 针对性单元测试：在唯一指定模拟器 `Stillroom iPhone 16 Pro`（`77CFAADC-0D5D-4E5B-864A-B5019465A476`）通过 **23/23** 项导入测试（[`ImportAlbumCoverTests`](StillroomTests/ImportAlbumCoverTests.swift) 4/4、[`ImportPreviewTests`](StillroomTests/ImportPreviewTests.swift) 14/14、[`MusicImportTests`](StillroomTests/MusicImportTests.swift) 5/5）。
+  - 模拟器安装与启动：最新 Debug 包（含 `StillroomWidget.appex`）已保留原数据覆盖安装并拉起至 `Stillroom iPhone 16 Pro`（`PID 2923`）。
+  - 未验证项：未重跑 `OneTapeSourcesUITests` 及其余全量单元/UI 测试套件，未在真机执行系统文件选择器/相册选图与实际导入验收。
+
 ## 2026-12-25 独立像素歌词 LCD 微屏、连续进度滚动与音频互锁修复
 
 在本独立 iOS 工程内完成单独的浅灰反射像素歌词 LCD 样式、连续进度滚动、本地音频内嵌歌词读取及模拟器音频互锁修复（不涉及鸿蒙与网页工程）：
