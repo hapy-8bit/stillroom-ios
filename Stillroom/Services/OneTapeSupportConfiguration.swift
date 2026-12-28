@@ -3,20 +3,34 @@ import Foundation
 /// Optional publisher-owned contact details. Reading a configuration never
 /// opens a webpage or sends feedback; only a user action may do so.
 struct OneTapeSupportConfiguration: Equatable, Sendable {
+    static let defaultNavidromeGuideURL = URL(string: "https://llamas-retire-pb6.craft.me/l6peJS2nCdZkoa")!
+
     let supportEmail: String?
     let privacyURL: URL?
     let termsURL: URL?
+    let navidromeGuideURL: URL?
 
-    init(supportEmail: String? = nil, privacyURL: URL? = nil, termsURL: URL? = nil) {
+    var resolvedNavidromeGuideURL: URL {
+        navidromeGuideURL ?? Self.defaultNavidromeGuideURL
+    }
+
+    init(
+        supportEmail: String? = nil,
+        privacyURL: URL? = nil,
+        termsURL: URL? = nil,
+        navidromeGuideURL: URL? = nil
+    ) {
         self.supportEmail = Self.validEmail(supportEmail)
         self.privacyURL = Self.validWebURL(privacyURL?.absoluteString)
         self.termsURL = Self.validWebURL(termsURL?.absoluteString)
+        self.navidromeGuideURL = Self.validWebURL(navidromeGuideURL?.absoluteString)
     }
 
     init(infoDictionary: [String: Any]) {
         supportEmail = Self.validEmail(infoDictionary["OneTapeSupportEmail"] as? String)
         privacyURL = Self.validWebURL(infoDictionary["OneTapePrivacyURL"] as? String)
         termsURL = Self.validWebURL(infoDictionary["OneTapeTermsURL"] as? String)
+        navidromeGuideURL = Self.validWebURL(infoDictionary["OneTapeNavidromeGuideURL"] as? String)
     }
 
     static func bundled(bundle: Bundle = .main) -> OneTapeSupportConfiguration {

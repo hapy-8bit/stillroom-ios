@@ -8,6 +8,23 @@
 
 下方的记录包含历史版本与最新迭代。记录中引用的 Evidence、Artifacts、分析与生成目录为本机资料，未随公开源码上传。
 
+## 2026-12-28 Navidrome 图文搭建指南接入、局域网 ATS 放行与智能地址纠错
+
+在本独立 iOS 工程内完成 Navidrome 新手引导闭环与家庭 Wi-Fi / 浏览器粘贴连库体验优化（不涉及鸿蒙与网页工程）：
+
+- **应用内 Craft 图文指南与「发到电脑」分享（[`OneTapeSafariSheet.swift`](Stillroom/Features/OneTape/Panels/OneTapeSafariSheet.swift)、[`OneTapeNavidromeFormView.swift`](Stillroom/Features/OneTape/Panels/OneTapeNavidromeFormView.swift)、[`OneTapeSourcesView.swift`](Stillroom/Features/OneTape/OneTapeSourcesView.swift)、[`OneTapeSettingsView.swift`](Stillroom/Features/OneTape/Panels/OneTapeSettingsView.swift)、[`OneTapeSupportConfiguration.swift`](Stillroom/Services/OneTapeSupportConfiguration.swift)）**：
+  - 将在线图文指南地址 `OneTapeNavidromeGuideURL`（`https://llamas-retire-pb6.craft.me/l6peJS2nCdZkoa`，覆盖 Windows / Mac / NAS 搭建、在 One Cassette 中连接、Tailscale 免费出门 5G 方案与排错）接入 `Info.plist` 与 `OneTapeSupportConfiguration`；
+  - 拆分独立的 `OneTapeSafariSheet`（暗色栏 + 橙色控制色的应用内 `SFSafariViewController`）与 `OneTapeNavidromeFormView`，在导入中心 Navidrome 卡片未连库态、Navidrome 连接页顶部引导卡（含 **「查看图文指南」** 与系统 **`ShareLink`「发到电脑」**）及设置页 **「音乐与播放 → Navidrome 搭建指南」** 三处提供直达入口，不跳出 App。
+- **局域网 HTTP 放行、智能地址清洗与可读错误细分（[`Info.plist`](Stillroom/App/Info.plist)、[`NavidromeClient.swift`](Stillroom/Services/NavidromeClient.swift)）**：
+  - 在 `Info.plist` 中增加 `NSAppTransportSecurity.NSAllowsLocalNetworking = true`（仅放行局域网直连，公网仍严格要求 HTTPS）及 `NSLocalNetworkUsageDescription` 中文本地网络权限说明；
+  - 新增 `NavidromeClient.sanitizedUserInputAddress(_:)`，在保留原有安全校验（仍拒绝内嵌凭据、查询参数、非 HTTP 协议与非法片段）前提下，自动补全省略的协议头（内网/局域网 IP 与 `.local` 补 `http://`，公网域名补 `https://`）并裁去浏览器复制的 `/app`、`/app/#/...` 网页端后缀，同时保留反代子路径；表单实时提示整理结果，并对 `localhost` / `127.0.0.1` 给出醒目警告；
+  - 新增 `NavidromeClient.mapTransportError(_:host:)`，在不暴露含签名 URL 的原始 `NSError` 描述前提下，将传输异常细分为本机回环地址、公网 HTTP 被 ATS 拦截、HTTPS 证书不可信、域名无法解析与端口/防火墙/本地网络权限不可达等明确中文提示。
+- **验证与未验证边界（如实记录）**：
+  - 源码检查：`node Tools/check-source.cjs` 通过（`468` 个维护代码文件，最大 `762` 行，无超 `800` 行文件）。
+  - 针对性单元测试：在唯一指定模拟器 `Stillroom iPhone 16 Pro`（`77CFAADC-0D5D-4E5B-864A-B5019465A476`）通过 **31/31** 项测试（[`NavidromeTests`](StillroomTests/NavidromeTests.swift) 13/13、[`NavidromeCredentialCleanupTests`](StillroomTests/NavidromeCredentialCleanupTests.swift) 4/4、[`OneTapeSourcesTests`](StillroomTests/OneTapeSourcesTests.swift) 9/9、[`OneTapeSupportContentTests`](StillroomTests/OneTapeSupportContentTests.swift) 4/4、[`OneTapeSettingsTests`](StillroomTests/OneTapeSettingsTests.swift) 1/1）。
+  - 模拟器安装与启动：最新 Debug 包（含 `StillroomWidget.appex`，已核验产物 `Info.plist` 含 `OneTapeNavidromeGuideURL` 与 `NSAllowsLocalNetworking=true`）已保留原数据覆盖安装并拉起至 `Stillroom iPhone 16 Pro`（`PID 34246`）。
+  - 未验证项：未重跑 `OneTapeSourcesUITests` / `OneTapeNavidromeUITests` 及其余全量测试套件；未在真机 iPhone 上实测系统「本地网络」弹窗、局域网 `http://192.168.x.x:4533` 连库、应用内 `SFSafariViewController` 在线加载及 AirDrop/微信 `ShareLink` 分享体验。
+
 ## 2026-12-28 磁带架右下角导入中心重构、散歌合并磁带与一键闭环体验优化
 
 在本独立 iOS 工程内优化磁带架右下角 `+` 导入链路（不涉及鸿蒙与网页工程）：

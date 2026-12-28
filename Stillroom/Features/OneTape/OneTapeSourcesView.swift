@@ -30,7 +30,9 @@ struct OneTapeSourcesView: View {
     }
 
     @State private var path: [Route] = []
+    @State private var navidromeGuideVisible = false
 
+    private let guideURL = OneTapeSupportConfiguration.bundled().resolvedNavidromeGuideURL
     private let accent = Color(red: 0.95, green: 0.49, blue: 0.20)
     private let ivory = Color(red: 0.94, green: 0.94, blue: 0.91)
     private let surface = Color(white: 0.105)
@@ -110,6 +112,10 @@ struct OneTapeSourcesView: View {
         }
         .interactiveDismissDisabled(isLoading || importCoordinator.busy)
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $navidromeGuideVisible) {
+            OneTapeSafariSheet(url: guideURL)
+                .ignoresSafeArea()
+        }
     }
 
     // MARK: - Hub Sections
@@ -362,6 +368,35 @@ struct OneTapeSourcesView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                 }
+
+                if connection == nil {
+                    Divider().overlay(hairline).padding(.horizontal, 14)
+                    Button {
+                        navidromeGuideVisible = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "book.pages.fill")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(accent)
+                            Text("新手 5 分钟搭建指南（Win / Mac / NAS）")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.white.opacity(0.78))
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text("查看")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(accent)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(accent.opacity(0.75))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("source.navidrome.guide")
+                }
             }
             .background(surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(hairline, lineWidth: 1))
@@ -413,127 +448,5 @@ struct OneTapeSourcesView: View {
     private func push(_ route: Route) {
         onExpandSheet()
         path.append(route)
-    }
-}
-
-private struct OneTapeServerForm: View {
-    let connection: NavidromeConnection?
-    let albumCount: Int
-    let trackCount: Int
-    var offlineCacheBytes: Int64 = 0
-    let isLoading: Bool
-    let isDisconnecting: Bool
-    let progressText: String
-    let message: String?
-    let onConnect: (String, String, String) -> Void
-    let onRefresh: () -> Void
-    let onDisconnect: () -> Void
-    let onCancel: () -> Void
-    let onOpenLibrary: () -> Void
-    var onClearOfflineCache: () -> Void = {}
-    @State private var address = ""
-    @State private var username = ""
-    @State private var password = ""
-    @State private var confirmingDisconnect = false
-    @FocusState private var field: Field?
-    private enum Field { case address, username, password }
-
-    var body: some View {
-        Form {
-            if isLoading {
-                Section {
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        Text(progressText.isEmpty ? "正在读取音乐库…" : progressText)
-                            .accessibilityIdentifier("navidrome.progress")
-                    }
-                    if !isDisconnecting {
-                        Button("取消读取", role: .cancel, action: onCancel)
-                            .accessibilityIdentifier("navidrome.cancel")
-                    }
-                }
-            }
-            if let message {
-                Section {
-                    Text(message).foregroundStyle(.orange)
-                        .accessibilityIdentifier("navidrome.notice")
-                }
-            }
-            if let connection {
-                Section("已连接") {
-                    Label(connection.baseURL.host ?? "Navidrome", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                    Text("\(albumCount) 张专辑 · \(trackCount) 首音乐")
-                        .accessibilityIdentifier("navidrome.catalogSummary")
-                    Button("查看音乐库", action: onOpenLibrary)
-                        .disabled(isLoading)
-                        .accessibilityIdentifier("navidrome.openLibrary")
-                    Button("刷新音乐库", action: onRefresh).disabled(isLoading)
-                        .accessibilityIdentifier("navidrome.refresh")
-                    if offlineCacheBytes > 0 {
-                        HStack {
-                            Text("离线磁带缓存")
-                            Spacer()
-                            Text(ByteCountFormatter.string(fromByteCount: offlineCacheBytes, countStyle: .file))
-                                .foregroundStyle(.secondary)
-                        }
-                        Button("清理全部离线缓存", role: .destructive, action: onClearOfflineCache)
-                            .disabled(isLoading)
-                            .accessibilityIdentifier("navidrome.clearOfflineCache")
-                    }
-                    Button("断开此设备的连接", role: .destructive) { confirmingDisconnect = true }
-                        .disabled(isLoading)
-                        .accessibilityIdentifier("navidrome.disconnect")
-                }
-            }
-            Section {
-                TextField("https://music.example.com", text: $address)
-                    .keyboardType(.URL).textContentType(.URL)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .focused($field, equals: .address)
-                    .accessibilityLabel("服务器地址")
-                    .accessibilityIdentifier("navidrome.address")
-                TextField("用户名", text: $username)
-                    .textContentType(.username)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .focused($field, equals: .username)
-                    .accessibilityIdentifier("navidrome.username")
-                SecureField("密码", text: $password)
-                    .textContentType(.password).focused($field, equals: .password)
-                    .submitLabel(.done)
-                    .onSubmit { field = nil }
-                    .accessibilityIdentifier("navidrome.password")
-                Button("连接并读取音乐库") {
-                    field = nil
-                    onConnect(address, username, password)
-                    password = ""
-                }
-                .disabled(isLoading || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                          || username.isEmpty || password.isEmpty)
-                .buttonStyle(.borderless)
-                .accessibilityIdentifier("navidrome.connect")
-            } header: {
-                Text(connection == nil ? "音乐服务器" : "连接另一台服务器")
-            } footer: {
-                Text("音乐保留在你的服务器，通过网络播放。密码保存在此设备的钥匙串中。")
-            }
-            .disabled(isLoading)
-        }
-        .navigationTitle("Navidrome").navigationBarTitleDisplayMode(.inline)
-        .scrollContentBackground(.hidden)
-        .background(Color(white: 0.055))
-        .preferredColorScheme(.dark)
-        .confirmationDialog("断开 Navidrome？", isPresented: $confirmingDisconnect, titleVisibility: .visible) {
-            Button("断开连接", role: .destructive, action: onDisconnect)
-                .accessibilityIdentifier("navidrome.confirmDisconnect")
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("只移除此设备上的服务器连接和远端目录；本地音乐保留，不会删除服务器音乐。")
-        }
-        .onAppear {
-            address = connection?.baseURL.absoluteString ?? ""
-            username = connection?.username ?? ""
-        }
-        .onDisappear { password = "" }
     }
 }

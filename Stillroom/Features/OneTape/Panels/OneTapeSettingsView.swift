@@ -26,6 +26,7 @@ struct OneTapeSettingsView: View {
     @State private var supportDestination: OneTapeSupportDestination?
     @State private var reportVisible = false
     @State private var aboutVisible = false
+    @State private var navidromeGuideVisible = false
 
     private let accent = Color(red: 0.89, green: 0.57, blue: 0.35)
 
@@ -64,6 +65,10 @@ struct OneTapeSettingsView: View {
         }
         .sheet(isPresented: $aboutVisible) {
             OneTapeAboutView()
+        }
+        .sheet(isPresented: $navidromeGuideVisible) {
+            OneTapeSafariSheet(url: OneTapeSupportConfiguration.bundled().resolvedNavidromeGuideURL)
+                .ignoresSafeArea()
         }
         .alert(item: $notice) { item in
             Alert(
@@ -200,6 +205,36 @@ struct OneTapeSettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("settings.addMusic")
+
+                cardDivider
+
+                Button {
+                    navidromeGuideVisible = true
+                } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Navidrome 搭建指南")
+                                .font(.system(size: 15.5))
+                                .foregroundStyle(.white.opacity(0.88))
+                            Text("电脑 / NAS 5 分钟连入私人曲库 · 含出门 5G 方案")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.white.opacity(0.42))
+                        }
+                        Spacer()
+                        Text("图文")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(accent)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.36))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 13)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("settings.navidromeGuide")
 
                 cardDivider
 

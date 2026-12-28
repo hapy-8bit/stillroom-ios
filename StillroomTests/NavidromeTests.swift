@@ -30,6 +30,64 @@ final class NavidromeTests: XCTestCase {
                        "https://example.test/subpath")
     }
 
+    func testSanitizedUserInputCleansWebUISuffixAndInfersSchemeWithoutWeakeningSecurity() throws {
+        XCTAssertEqual(NavidromeClient.sanitizedUserInputAddress("  http://192.168.1.10:4533/app/#/album  "),
+                       "http://192.168.1.10:4533")
+        XCTAssertEqual(NavidromeClient.sanitizedUserInputAddress("http://192.168.1.10:4533/app/"),
+                       "http://192.168.1.10:4533")
+        XCTAssertEqual(NavidromeClient.sanitizedUserInputAddress("https://music.example.test/navidrome/app/#/login"),
+                       "https://music.example.test/navidrome")
+        XCTAssertEqual(NavidromeClient.sanitizedUserInputAddress("https://music.example.test/apple/"),
+                       "https://music.example.test/apple")
+        XCTAssertEqual(NavidromeClient.sanitizedUserInputAddress("192.168.1.10:4533/app/#/album"),
+                       "http://192.168.1.10:4533")
+        XCTAssertEqual(NavidromeClient.sanitizedUserInputAddress("10.0.0.8:4533"),
+                       "http://10.0.0.8:4533")
+        XCTAssertEqual(NavidromeClient.sanitizedUserInputAddress("172.16.0.5:4533"),
+                       "http://172.16.0.5:4533")
+        XCTAssertEqual(NavidromeClient.sanitizedUserInputAddress("100.88.1.2:4533"),
+                       "http://100.88.1.2:4533")
+        XCTAssertEqual(NavidromeClient.sanitizedUserInputAddress("macbook.local:4533"),
+                       "http://macbook.local:4533")
+        XCTAssertEqual(NavidromeClient.sanitizedUserInputAddress("my-pc.tail1234.ts.net"),
+                       "https://my-pc.tail1234.ts.net")
+
+        // Unsafe inputs must remain rejected by normalizedAddress after UI sanitization.
+        for unsafe in ["file:///music", "https://user:password@example.test", "https://example.test/?p=secret", "https://example.test/#x"] {
+            let cleaned = NavidromeClient.sanitizedUserInputAddress(unsafe)
+            XCTAssertThrowsError(try NavidromeClient.normalizedAddress(cleaned))
+        }
+    }
+
+    func testLoopbackDetectionAndTransportErrorMappingStayActionableAndSafe() {
+        XCTAssertTrue(NavidromeClient.isLoopbackAddress("localhost:4533"))
+        XCTAssertTrue(NavidromeClient.isLoopbackAddress("http://127.0.0.1:4533/app"))
+        XCTAssertTrue(NavidromeClient.isLoopbackAddress("http://[::1]:4533"))
+        XCTAssertFalse(NavidromeClient.isLoopbackAddress("http://192.168.1.10:4533"))
+        XCTAssertFalse(NavidromeClient.isLoopbackAddress("https://my-pc.tail1234.ts.net"))
+
+        let atsError = NSError(domain: NSURLErrorDomain, code: URLError.appTransportSecurityRequiresSecureConnection.rawValue,
+                               userInfo: [NSLocalizedDescriptionKey: "https://secret-token-url"])
+        XCTAssertEqual(NavidromeClient.mapTransportError(atsError, host: "music.example.test"), .insecurePublicHTTP)
+
+        let certError = NSError(domain: NSURLErrorDomain, code: URLError.serverCertificateUntrusted.rawValue)
+        XCTAssertEqual(NavidromeClient.mapTransportError(certError, host: "music.example.test"), .untrustedCertificate)
+
+        let dnsError = NSError(domain: NSURLErrorDomain, code: URLError.cannotFindHost.rawValue)
+        XCTAssertEqual(NavidromeClient.mapTransportError(dnsError, host: "missing.local"), .hostNotFound)
+
+        let refusedError = NSError(domain: NSURLErrorDomain, code: URLError.cannotConnectToHost.rawValue)
+        XCTAssertEqual(NavidromeClient.mapTransportError(refusedError, host: "127.0.0.1"), .localhostAddress)
+        XCTAssertEqual(NavidromeClient.mapTransportError(refusedError, host: "192.168.1.10"), .unreachableHost)
+
+        for mapped in [NavidromeError.localhostAddress, .insecurePublicHTTP, .untrustedCertificate, .hostNotFound, .unreachableHost] {
+            let text = mapped.localizedDescription
+            XCTAssertFalse(text.contains("https://"))
+            XCTAssertFalse(text.contains("http://"))
+            XCTAssertFalse(text.contains("secret-token-url"))
+        }
+    }
+
     func testOldTracksDecodeWithoutRemoteReference() throws {
         let data = try JSONEncoder().encode(Track.demos[0])
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])

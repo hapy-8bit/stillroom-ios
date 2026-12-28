@@ -1,17 +1,23 @@
 import Foundation
 import CryptoKit
 
-enum NavidromeError: LocalizedError {
-    case invalidAddress, missingAccount, missingPassword, notConnected
-    case network, rejected, server(Int), invalidResponse, tooLarge, corruptCatalog, credentials
+enum NavidromeError: LocalizedError, Equatable {
+    case invalidAddress, localhostAddress, missingAccount, missingPassword, notConnected
+    case network, insecurePublicHTTP, untrustedCertificate, hostNotFound, unreachableHost
+    case rejected, server(Int), invalidResponse, tooLarge, corruptCatalog, credentials
 
     var errorDescription: String? {
         switch self {
-        case .invalidAddress: "请填写有效的音乐服务器根地址。"
+        case .invalidAddress: "请填写有效的音乐服务器根地址（如 192.168.1.10:4533 或域名）。"
+        case .localhostAddress: "localhost 或 127.0.0.1 指向手机本机，无法连接到电脑或 NAS。请改填局域网 IP（如 192.168.1.10:4533）或 Tailscale 域名。"
         case .missingAccount: "请填写服务器用户名。"
         case .missingPassword: "请填写服务器密码。"
         case .notConnected: "请先连接这首音乐所属的服务器。"
         case .network: "无法连接音乐服务器，请检查网络、地址和 HTTPS 证书后重试。"
+        case .insecurePublicHTTP: "iOS 要求公网连接使用 HTTPS。若在家里 Wi-Fi，请使用局域网 IP（如 192.168.1.10:4533）；出门 5G 建议使用 Tailscale HTTPS 或自有域名。"
+        case .untrustedCertificate: "服务器的 HTTPS 证书不受信任或已过期，请使用受信任的证书（如 Tailscale HTTPS 或 Let's Encrypt）。"
+        case .hostNotFound: "找不到该服务器地址，请检查拼写、端口号与当前网络（出门 5G 请确认 Tailscale 已开启）。"
+        case .unreachableHost: "无法连接到服务器，请确认电脑或 NAS 已启动 Navidrome、防火墙已放行 4533 端口，并允许「本地网络」权限。"
         case .rejected: "服务器拒绝访问，请检查登录信息和权限。"
         case .server(let code): "服务器未完成请求（代码 \(code)），原曲库已保留。"
         case .invalidResponse: "服务器返回的曲库不完整或格式不正确，原曲库已保留。"
@@ -46,6 +52,120 @@ actor NavidromeClient {
         while parts.path.hasSuffix("/") { parts.path.removeLast() }
         guard let url = parts.url else { throw NavidromeError.invalidAddress }
         return url
+    }
+
+    /// Cleans common browser-copied Navidrome URLs entered in the UI form:
+    /// trims whitespace, prepends an appropriate scheme (`http://` for private LAN/local hosts
+    /// or `https://` for public domains) when omitted, and strips Navidrome's web-UI SPA
+    /// suffix (`/app`, `/app/...`, `#/...`) while preserving reverse-proxy subpaths.
+    /// Credentials, query strings, and non-HTTP schemes are kept intact so `normalizedAddress(_:)`
+    /// continues to reject unsafe inputs.
+    nonisolated static func sanitizedUserInputAddress(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+
+        var candidate = trimmed
+        if !hasExplicitScheme(candidate) {
+            let hostPart = candidate.split(separator: "/", maxSplits: 1).first.map(String.init) ?? candidate
+            let bareHost = hostWithoutPort(hostPart).lowercased()
+            let defaultScheme = isPrivateOrLocalHost(bareHost) ? "http" : "https"
+            candidate = "\(defaultScheme)://\(candidate)"
+        }
+
+        guard var parts = URLComponents(string: candidate),
+              let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              parts.host?.isEmpty == false,
+              parts.user == nil, parts.password == nil, parts.query == nil else {
+            return trimmed
+        }
+
+        parts.scheme = scheme
+        if let fragment = parts.fragment, fragment.isEmpty || fragment.hasPrefix("/") {
+            parts.fragment = nil
+        }
+        if parts.fragment == nil {
+            var path = parts.path
+            while path.hasSuffix("/") { path.removeLast() }
+            if path == "/app" {
+                path = ""
+            } else if path.hasSuffix("/app") {
+                path.removeLast(4)
+            } else if let range = path.range(of: "/app/") {
+                path = String(path[..<range.lowerBound])
+            }
+            while path.hasSuffix("/") { path.removeLast() }
+            parts.path = path
+        }
+        return parts.url?.absoluteString ?? trimmed
+    }
+
+    nonisolated static func isLoopbackAddress(_ address: String) -> Bool {
+        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let candidate = hasExplicitScheme(trimmed) ? trimmed : "http://\(trimmed)"
+        guard let host = URLComponents(string: candidate)?.host?.lowercased() else { return false }
+        return isLoopbackHost(host)
+    }
+
+    nonisolated static func isLoopbackHost(_ host: String?) -> Bool {
+        guard let host = host?.lowercased() else { return false }
+        return host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]"
+    }
+
+    nonisolated static func mapTransportError(_ error: Error, host: String?) -> NavidromeError {
+        // Never interpolate NSError descriptions or userInfo: they can contain signed request URLs.
+        let nsError = error as NSError
+        guard nsError.domain == NSURLErrorDomain else { return .network }
+        switch URLError.Code(rawValue: nsError.code) {
+        case .appTransportSecurityRequiresSecureConnection:
+            return .insecurePublicHTTP
+        case .serverCertificateUntrusted, .serverCertificateHasBadDate,
+             .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot,
+             .secureConnectionFailed, .clientCertificateRejected, .clientCertificateRequired:
+            return .untrustedCertificate
+        case .cannotFindHost, .dnsLookupFailed:
+            return .hostNotFound
+        case .cannotConnectToHost, .timedOut, .networkConnectionLost, .notConnectedToInternet:
+            return isLoopbackHost(host) ? .localhostAddress : .unreachableHost
+        default:
+            return .network
+        }
+    }
+
+    private nonisolated static func hasExplicitScheme(_ value: String) -> Bool {
+        if value.contains("://") { return true }
+        guard let colon = value.firstIndex(of: ":") else { return false }
+        let before = value[..<colon]
+        let after = value[value.index(after: colon)...]
+        if let firstAfter = after.first, firstAfter.isNumber { return false }
+        guard let firstBefore = before.first, firstBefore.isLetter else { return false }
+        return before.allSatisfy { $0.isLetter || $0.isNumber || "+-.".contains($0) }
+    }
+
+    private nonisolated static func hostWithoutPort(_ authority: String) -> String {
+        if authority.hasPrefix("["), let closing = authority.firstIndex(of: "]") {
+            return String(authority[...closing])
+        }
+        return authority.split(separator: ":", maxSplits: 1).first.map(String.init) ?? authority
+    }
+
+    private nonisolated static func isPrivateOrLocalHost(_ host: String) -> Bool {
+        guard !host.isEmpty else { return false }
+        if isLoopbackHost(host) || host.hasSuffix(".local") || host.hasSuffix(".lan") {
+            return true
+        }
+        if !host.contains(".") {
+            return true
+        }
+        let octets = host.split(separator: ".").compactMap { Int($0) }
+        guard octets.count == 4, octets.allSatisfy({ (0...255).contains($0) }) else {
+            return false
+        }
+        if octets[0] == 10 || octets[0] == 127 { return true }
+        if octets[0] == 192 && octets[1] == 168 { return true }
+        if octets[0] == 172 && (16...31).contains(octets[1]) { return true }
+        if octets[0] == 100 && (64...127).contains(octets[1]) { return true }
+        return false
     }
 
     /// Tokens belong to one request URL, not the catalog. Never log this URL:
@@ -196,7 +316,7 @@ actor NavidromeClient {
             throw CancellationError()
         } catch {
             if Task.isCancelled { throw CancellationError() }
-            throw NavidromeError.network
+            throw Self.mapTransportError(error, host: connection.baseURL.host)
         }
         defer { try? FileManager.default.removeItem(at: tempURL) }
         guard let http = response as? HTTPURLResponse else { throw NavidromeError.invalidResponse }
@@ -291,7 +411,7 @@ actor NavidromeClient {
         catch {
             if Task.isCancelled { throw CancellationError() }
             // Do not propagate NSError descriptions containing signed URLs.
-            throw NavidromeError.network
+            throw Self.mapTransportError(error, host: connection.baseURL.host)
         }
     }
 }

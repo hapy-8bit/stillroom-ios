@@ -7,10 +7,18 @@ final class OneTapeSupportContentTests: XCTestCase {
         XCTAssertNil(configuration.supportEmail)
         XCTAssertNil(configuration.privacyURL)
         XCTAssertNil(configuration.termsURL)
+        XCTAssertNil(configuration.navidromeGuideURL)
+        XCTAssertEqual(configuration.resolvedNavidromeGuideURL, OneTapeSupportConfiguration.defaultNavidromeGuideURL)
         for kind in OneTapeSupportDocument.allCases {
             let content = kind.content(contactEmail: configuration.supportEmail)
             XCTAssertEqual(Set(content.sections.map(\.id)).count, content.sections.count)
         }
+    }
+
+    func testBundledConfigurationProvidesHTTPSNavidromeGuideURL() {
+        let bundled = OneTapeSupportConfiguration.bundled()
+        XCTAssertEqual(bundled.navidromeGuideURL?.absoluteString, "https://llamas-retire-pb6.craft.me/l6peJS2nCdZkoa")
+        XCTAssertEqual(bundled.resolvedNavidromeGuideURL.scheme, "https")
     }
 
     func testConfiguredContactIsAvailableInEveryOfflineDocumentAndCopyText() throws {

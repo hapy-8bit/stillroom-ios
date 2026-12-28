@@ -18,10 +18,19 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>OneTapeSupportEmail</key>
 	<string>hapy8bit@163.com</string>
+	<key>OneTapeNavidromeGuideURL</key>
+	<string>https://llamas-retire-pb6.craft.me/l6peJS2nCdZkoa</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>用于在家庭 Wi-Fi 下连接你局域网内的 Navidrome 个人音乐服务器。</string>
 	<key>NSMotionUsageDescription</key>
 	<string>在首次选片入场时，根据手机倾斜调整封套的透视展示。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
