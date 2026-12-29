@@ -18,7 +18,10 @@ struct OneTapeBodyMoldOverlay: View {
         Canvas { context, size in
             context.scaleBy(x: size.width / form.canvas.width, y: size.height / form.canvas.height)
             drawOuterHousingBevel(in: &context)
-            drawCassettePocketBevel(in: &context)
+            drawRecessedBayBevel(pocketFrame, in: &context)
+            if let companionBay = form.companionBayFrame {
+                drawRecessedBayBevel(companionBay, in: &context)
+            }
             if let lcdFrame {
                 drawLCDViewportBevel(lcdFrame, in: &context)
             }
@@ -103,10 +106,11 @@ struct OneTapeBodyMoldOverlay: View {
         )
     }
 
-    private func drawCassettePocketBevel(in context: inout GraphicsContext) {
-        // Recessed stepped molding lip hugging the exact cassette opening.
-        let outerStep = pocketFrame.insetBy(dx: -2.4, dy: -2.4)
-        let innerLip = pocketFrame.insetBy(dx: -0.6, dy: -0.6)
+    private func drawRecessedBayBevel(_ frame: CGRect, in context: inout GraphicsContext) {
+        // Recessed stepped molding lip hugging each machined bay opening
+        // (cassette pocket and, on unfolded Duo unibody, the flush companion trough).
+        let outerStep = frame.insetBy(dx: -2.4, dy: -2.4)
+        let innerLip = frame.insetBy(dx: -0.6, dy: -0.6)
 
         // Ambient occlusion drop shadow around the cassette bay.
         context.stroke(

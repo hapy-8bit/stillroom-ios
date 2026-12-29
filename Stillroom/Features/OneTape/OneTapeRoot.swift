@@ -343,6 +343,28 @@ struct OneTapeRoot: View {
             // Empty UI fixtures never restore real music or a saved server.
             guard !ProcessInfo.processInfo.arguments.contains("--one-tape-empty") else { return }
             await music.restore()
+            #if DEBUG && targetEnvironment(simulator)
+            let env = ProcessInfo.processInfo.environment
+            if let rawURL = env["ONE_TAPE_SIM_NAVIDROME_URL"],
+               let user = env["ONE_TAPE_SIM_NAVIDROME_USER"],
+               let pass = env["ONE_TAPE_SIM_NAVIDROME_PASS"],
+               !rawURL.isEmpty,
+               music.connection?.baseURL.absoluteString != rawURL {
+                let connected = await music.connect(address: rawURL, username: user, password: pass)
+                if connected, music.player.currentTrack == nil, let firstAlbum = music.albums.first {
+                    music.selectTrack(in: firstAlbum, startAt: firstAlbum.trackIDs.first, shuffle: false)
+                }
+            }
+            if let styleArg = env["ONE_TAPE_SIM_BODY_MATERIAL"] {
+                if let material = OneTapeBodyMaterial(rawValue: styleArg) {
+                    store.appearance.selectBodyMaterial(material)
+                } else if let color = OneTapeAppearance.BodyColor(rawValue: styleArg) {
+                    store.appearance.selectBodyColor(color)
+                } else if let style = OneTapeAppearance.BodyStyle(rawValue: styleArg) {
+                    store.appearance.selectBodyStyle(style)
+                }
+            }
+            #endif
         }
         .task(id: scenePhase) {
             if scenePhase == .active {

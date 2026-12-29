@@ -14,7 +14,7 @@ struct OneTapeDuoDeckTopRail: View {
     let isTapeFlipped: Bool
     let supportsFlip: Bool
     let isLightChassis: Bool
-    var form: OneTapePlayerForm = .duoSplitRight
+    var form: OneTapePlayerForm = .duoUnibodyWide
     let onEject: () -> Void
     let onAccentCustomise: () -> Void
     let onFlipTape: () -> Void

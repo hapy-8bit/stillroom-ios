@@ -66,6 +66,13 @@ enum OneTapeBodyShaderSource {
         return sum;
     }
 
+    static inline float2 aspectBakedUV(float2 uv, float2 pos, float2 designSize) {
+        if (designSize.x > 480.0) {
+            return pos / float2(393.0, 852.0);
+        }
+        return uv;
+    }
+
     static inline float stealthCamoHeight(float2 p) {
         float2 q = p * 0.0155;
         float2 warp = float2(
@@ -201,8 +208,10 @@ enum OneTapeBodyShaderSource {
         texture2d<half> traceTex [[texture(1)]]
     ) {
         constexpr sampler linearSampler(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
+        constexpr sampler mirroredSampler(mag_filter::linear, min_filter::linear, address::mirrored_repeat);
         float2 uv = u.uvOffset + in.uv * u.uvScale;
         float2 pos = uv * u.designSize;
+        float2 texUV = aspectBakedUV(uv, pos, u.designSize);
 
         // Matte black FR-4 solder mask micro-texture + quiet studio tilt sheen.
         float weave = (valueNoise(pos * 0.62) - 0.5) * 0.011
@@ -213,11 +222,15 @@ enum OneTapeBodyShaderSource {
         float3 rgb = float3(0.060, 0.061, 0.066) + float3(satinGlow + weave);
 
         // Tone-on-tone matte dark SMD chips & passive components.
-        half4 smd = smdTex.sample(linearSampler, uv);
+        half4 smd = u.designSize.x > 480.0
+            ? smdTex.sample(mirroredSampler, texUV)
+            : smdTex.sample(linearSampler, uv);
         rgb = mix(rgb, float3(smd.rgb) + float3(satinGlow * 0.45), float(smd.a));
 
         // Restrained warm copper-amber perimeter traces with traveling audio-boosted pulses.
-        half4 trace = traceTex.sample(linearSampler, uv);
+        half4 trace = u.designSize.x > 480.0
+            ? traceTex.sample(mirroredSampler, texUV)
+            : traceTex.sample(linearSampler, uv);
         if (trace.a > 0.002h) {
             float2 centered = uv - float2(0.5, 0.48);
             float angle = atan2(centered.y, centered.x) / 6.2831853 + 0.5;
@@ -247,10 +260,14 @@ enum OneTapeBodyShaderSource {
         texture2d<half> baseTex [[texture(0)]]
     ) {
         constexpr sampler linearSampler(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
+        constexpr sampler mirroredSampler(mag_filter::linear, min_filter::linear, address::mirrored_repeat);
         float2 uv = u.uvOffset + in.uv * u.uvScale;
         float2 pos = uv * u.designSize;
+        float2 texUV = aspectBakedUV(uv, pos, u.designSize);
 
-        half4 baseSample = baseTex.sample(linearSampler, uv);
+        half4 baseSample = u.designSize.x > 480.0
+            ? baseTex.sample(mirroredSampler, texUV)
+            : baseTex.sample(linearSampler, uv);
         float dirLight = (0.5 - uv.x) * (0.038 + u.tilt.x * 0.080)
                        + (0.45 - uv.y) * (0.050 + u.tilt.y * 0.070);
         float grain = (hash21(floor(pos * 1.25)) - 0.5) * u.grain;
@@ -578,35 +595,63 @@ enum OneTapeBodyShaderSource {
         texture2d<half> baseTex [[texture(0)]]
     ) {
         constexpr sampler linearSampler(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
+        constexpr sampler mirroredSampler(mag_filter::linear, min_filter::linear, address::mirrored_repeat);
         float2 uv = u.uvOffset + in.uv * u.uvScale;
         float2 pos = uv * u.designSize;
+        float2 texUV = aspectBakedUV(uv, pos, u.designSize);
         float2 lightDir = normalize(float2(-0.55 + u.tilt.x * 0.75, -0.72 + u.tilt.y * 0.65));
 
         // 1. Sample static baked internal aluminum sub-chassis, batteries, PCBs, wires, tape head & motor.
-        float3 col = float3(baseTex.sample(linearSampler, uv).rgb);
+        float3 col = u.designSize.x > 480.0
+            ? float3(baseTex.sample(mirroredSampler, texUV).rgb)
+            : float3(baseTex.sample(linearSampler, uv).rgb);
 
-        // 2. Live 60fps mathematically meshed brass & stainless gear train in the central bridge (y: 622..651).
-        // Constant angular velocity avoids phase jitter when audio energy fluctuates.
+        // 2. Live 60fps mathematically meshed brass & stainless gear train + flywheel.
         float omega = u.phase * 6.8;
         float3 warmBrass   = float3(0.93, 0.80, 0.52);
         float3 brightSteel = float3(0.84, 0.87, 0.90);
         float3 goldBrass   = float3(0.95, 0.84, 0.58);
         float3 satinSteel  = float3(0.72, 0.76, 0.80);
 
-        col = compositeSpurGear(col, pos, float2(114.00, 637.50), 14.0, 14.0,  omega / 14.0 + 0.00000, warmBrass,   lightDir);
-        col = compositeSpurGear(col, pos, float2(138.87, 635.00), 11.0, 11.0, -omega / 11.0 + 2.62834, brightSteel, lightDir);
-        col = compositeSpurGear(col, pos, float2(162.69, 638.00), 13.0, 13.0,  omega / 13.0 + 0.90733, goldBrass,   lightDir);
-        col = compositeSpurGear(col, pos, float2(184.54, 635.50),  9.0,  9.0, -omega /  9.0 + 1.20357, satinSteel,  lightDir);
+        float dWall;
+        if (u.designSize.x > 480.0 && u.designSize.x > u.designSize.y) {
+            // Wide unfolded Duo unibody (951×669): gears along the lower continuous chin & right shoulder
+            col = compositeSpurGear(col, pos, float2(560.0, 646.0), 13.0, 14.0,  omega / 13.0, warmBrass,   lightDir);
+            col = compositeSpurGear(col, pos, float2(583.5, 644.0), 10.5, 11.0, -omega / 10.5 + 2.6, brightSteel, lightDir);
+            col = compositeSpurGear(col, pos, float2(605.5, 646.5), 11.5, 13.0,  omega / 11.5 + 0.9, goldBrass,   lightDir);
+            col = compositeFlywheel(col, pos, float2(718.0, 647.0), 19.0, u.phase * 1.15, lightDir);
+            col = compositePulley  (col, pos, float2(786.0, 645.0),  8.0, u.phase * 2.80, lightDir);
+            col = compositeFlywheel(col, pos, float2(238.0, 647.0), 18.0, -u.phase * 0.95, lightDir);
 
-        // 3. Full-scale live rotating machined steel flywheel & fast-spinning brass motor pulley in bottom bay.
-        col = compositeFlywheel(col, pos, float2(134.0, 838.5), 20.5, u.phase * 1.15, lightDir);
-        col = compositePulley  (col, pos, float2(212.0, 835.0),  8.4, u.phase * 2.80, lightDir);
+            float dOuter  = -sdRoundedBox(pos - u.designSize * 0.5, u.designSize * 0.5, 55.0);
+            float dLeft   =  sdRoundedBox(pos - float2(238.75, 344.9), float2(220.75, 276.9), 19.12);
+            float dRight  =  sdRoundedBox(pos - float2(668.455, 344.9), float2(176.955, 276.9), 19.12);
+            dWall = min(dOuter, min(dLeft, dRight));
+        } else if (u.designSize.x > 480.0) {
+            // Upright unfolded Duo unibody (669×951): gears along central bridge & lower chin
+            col = compositeSpurGear(col, pos, float2(250.0, 452.0), 13.0, 14.0,  omega / 13.0, warmBrass, lightDir);
+            col = compositeSpurGear(col, pos, float2(273.5, 450.0), 10.5, 11.0, -omega / 10.5 + 2.6, brightSteel, lightDir);
+            col = compositeFlywheel(col, pos, float2(376.0, 452.0), 18.0, u.phase * 1.15, lightDir);
+            col = compositePulley  (col, pos, float2(442.0, 451.0),  8.0, u.phase * 2.80, lightDir);
 
-        // 4. Translucent smoked polycarbonate optical walls: real wall-thickness light-piping & cast cavity shadows!
-        float dOuter  = -sdRoundedBox(pos - float2(196.5, 426.0), float2(196.5, 426.0), 59.0);
-        float dPocket =  sdRoundedBox(pos - float2(196.505, 345.20), float2(176.955, 276.90), 19.12);
-        float dLCD    =  sdRoundedBox(pos - float2(232.525, 733.935), float2(132.195, 82.815), 2.5);
-        float dWall   = min(dOuter, min(dPocket, dLCD));
+            float dOuter  = -sdRoundedBox(pos - u.designSize * 0.5, u.designSize * 0.5, 55.0);
+            float dTop    =  sdRoundedBox(pos - float2(296.9, 250.955), float2(276.9, 176.955), 19.12);
+            float dBottom =  sdRoundedBox(pos - float2(334.5, 729.0), float2(314.5, 187.0), 19.12);
+            dWall = min(dOuter, min(dTop, dBottom));
+        } else {
+            col = compositeSpurGear(col, pos, float2(114.00, 637.50), 14.0, 14.0,  omega / 14.0 + 0.00000, warmBrass,   lightDir);
+            col = compositeSpurGear(col, pos, float2(138.87, 635.00), 11.0, 11.0, -omega / 11.0 + 2.62834, brightSteel, lightDir);
+            col = compositeSpurGear(col, pos, float2(162.69, 638.00), 13.0, 13.0,  omega / 13.0 + 0.90733, goldBrass,   lightDir);
+            col = compositeSpurGear(col, pos, float2(184.54, 635.50),  9.0,  9.0, -omega /  9.0 + 1.20357, satinSteel,  lightDir);
+
+            col = compositeFlywheel(col, pos, float2(134.0, 838.5), 20.5, u.phase * 1.15, lightDir);
+            col = compositePulley  (col, pos, float2(212.0, 835.0),  8.4, u.phase * 2.80, lightDir);
+
+            float dOuter  = -sdRoundedBox(pos - float2(196.5, 426.0), float2(196.5, 426.0), 59.0);
+            float dPocket =  sdRoundedBox(pos - float2(196.505, 345.20), float2(176.955, 276.90), 19.12);
+            float dLCD    =  sdRoundedBox(pos - float2(232.525, 733.935), float2(132.195, 82.815), 2.5);
+            dWall = min(dOuter, min(dPocket, dLCD));
+        }
 
         // Elevated plastic housing walls cast realistic depth shadow onto gears/flywheel/PCB beneath.
         float wallShadow = smoothstep(10.0, 2.0, dWall) * 0.44;

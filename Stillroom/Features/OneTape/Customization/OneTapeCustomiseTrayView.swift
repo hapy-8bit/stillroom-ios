@@ -116,23 +116,24 @@ struct OneTapeCustomiseTrayView: View {
         let items = activeEntries
         let selectedIndex = items.firstIndex(where: { $0.id == displaySelectedID }) ?? 0
         let activeTitle = items.indices.contains(selectedIndex) ? items[selectedIndex].title : ""
+        let compactHeight = size.height < 430
 
         return VStack(spacing: 0) {
             // Top bar: tab title + All catalog pill + Done button
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("自定义 · \(tab.title)")
-                        .font(.custom("GeistMono-Regular", size: 10))
+                        .font(.custom("GeistMono-Regular", size: 9.5))
                         .tracking(1.0)
                         .foregroundStyle(Color(red: 0.96, green: 0.44, blue: 0.18))
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(activeTitle)
-                            .font(.system(size: 16.5, weight: .bold))
+                            .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.white.opacity(0.95))
                             .lineLimit(1)
                         if !items.isEmpty {
                             Text("\(selectedIndex + 1)/\(items.count)")
-                                .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(.white.opacity(0.42))
                         }
@@ -144,10 +145,10 @@ struct OneTapeCustomiseTrayView: View {
                     onOpenAll()
                 } label: {
                     Text("全部")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.90))
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 7)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
                         .background(.white.opacity(0.11), in: Capsule())
                         .overlay { Capsule().strokeBorder(.white.opacity(0.10), lineWidth: 0.6) }
                 }
@@ -159,26 +160,26 @@ struct OneTapeCustomiseTrayView: View {
                     onDone()
                 } label: {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 34, height: 34)
                         .background(Color(red: 0.95, green: 0.42, blue: 0.16), in: Circle())
                 }
                 .buttonStyle(OneTapeDockPressStyle())
                 .accessibilityLabel("完成自定义")
                 .accessibilityIdentifier("customization.done")
             }
-            .padding(.horizontal, 18)
-            .padding(.top, max(14, safeAreaTop))
-            .padding(.bottom, 10)
+            .padding(.horizontal, 16)
+            .padding(.top, max(12, safeAreaTop))
+            .padding(.bottom, compactHeight ? 4 : 8)
 
             // Live contextual preview stage (shows full OneTapeDisplay on Screen tab)
             Group {
                 if tab == .screen {
                     GeometryReader { geo in
-                        let scale = min((geo.size.width - 28) / 264.39, (geo.size.height - 16) / 165.63)
-                        let w = 264.39 * scale
-                        let h = 165.63 * scale
+                        let scale = min((geo.size.width - 24) / 264.39, (geo.size.height - 12) / 165.63)
+                        let w = max(120, 264.39 * scale)
+                        let h = max(75, 165.63 * scale)
                         ZStack {
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 .fill(Color(white: 0.05))
@@ -204,38 +205,40 @@ struct OneTapeCustomiseTrayView: View {
                         .frame(width: w, height: h)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .frame(maxHeight: 230)
-                } else {
-                    VStack(spacing: 10) {
+                    .frame(maxHeight: compactHeight ? 118 : 220)
+                } else if !compactHeight {
+                    VStack(spacing: 8) {
                         Image(systemName: iconName(for: tab))
-                            .font(.system(size: 28, weight: .light))
+                            .font(.system(size: 26, weight: .light))
                             .foregroundStyle(.white.opacity(0.72))
-                        Text("右侧机身实时预览生效中")
-                            .font(.system(size: 14.5, weight: .semibold))
+                        Text("整机外观实时预览中")
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.88))
-                        Text("直接轻点右侧的机身外壳、磁带仓或双滚轮，可随时切到对应自定义部位。")
-                            .font(.system(size: 12))
+                        Text("直接轻点周围一体机身、右侧磁带仓或双滚轮，可随时切到对应自定义部位。")
+                            .font(.system(size: 11.5))
                             .foregroundStyle(.white.opacity(0.46))
                             .multilineTextAlignment(.center)
-                            .padding(.horizontal, 26)
+                            .padding(.horizontal, 22)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color(white: 0.06).opacity(0.88))
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color(white: 0.06).opacity(0.86))
                             .overlay {
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .strokeBorder(.white.opacity(0.08), lineWidth: 0.8)
                             }
                     )
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 14)
                     .padding(.vertical, 6)
+                } else {
+                    Spacer(minLength: 4)
                 }
             }
             .frame(maxHeight: .infinity)
 
             // Carousel + Sub-Mode bar + 5-Icon Hardware Switcher
-            VStack(spacing: 10) {
+            VStack(spacing: compactHeight ? 7 : 10) {
                 carouselStrip(containerWidth: size.width)
                     .frame(height: 82)
 
@@ -244,13 +247,13 @@ struct OneTapeCustomiseTrayView: View {
                 }
 
                 bottomSwitcherBar
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, max(14, safeAreaBottom + 4))
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, max(12, safeAreaBottom + 4))
             }
-            .padding(.top, 8)
+            .padding(.top, compactHeight ? 4 : 8)
         }
         .frame(width: size.width, height: size.height)
-        .background(Color(white: 0.032))
+        .background(Color.clear)
     }
 
     // MARK: - Top Floating Done Button

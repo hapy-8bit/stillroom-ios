@@ -27,12 +27,39 @@ struct OneTapeDuoLeftHeaderBar: View {
     @Binding var searchQuery: String
     let showPlaylistToggle: Bool
     @Binding var showPlaylists: Bool
+    var isLightChassis: Bool = false
     let onInsights: () -> Void
     let onImport: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var modeNS
     @FocusState private var searchFocused: Bool
+
+    private var primaryInk: Color {
+        isLightChassis ? Color(white: 0.14) : Color(white: 0.94)
+    }
+
+    private var secondaryInk: Color {
+        isLightChassis ? Color(white: 0.34) : Color.white.opacity(0.54)
+    }
+
+    private var hardwarePillFill: LinearGradient {
+        LinearGradient(
+            colors: isLightChassis
+                ? [Color(white: 0.95).opacity(0.92), Color(white: 0.84).opacity(0.92)]
+                : [Color(white: 0.16).opacity(0.92), Color(white: 0.09).opacity(0.94)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    private var hardwareBorderColor: Color {
+        isLightChassis ? Color.black.opacity(0.16) : Color.white.opacity(0.15)
+    }
+
+    private var hardwareShadowColor: Color {
+        Color.black.opacity(isLightChassis ? 0.16 : 0.44)
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -96,15 +123,18 @@ struct OneTapeDuoLeftHeaderBar: View {
                 } label: {
                     Text(item.title)
                         .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
-                        .foregroundStyle(.white.opacity(selected ? 0.96 : 0.52))
+                        .foregroundStyle(selected ? primaryInk : secondaryInk)
                         .padding(.horizontal, 12)
-                        .frame(height: 32)
+                        .frame(height: 30)
                         .background {
                             if selected {
                                 Capsule()
-                                    .fill(.white.opacity(0.16))
+                                    .fill(isLightChassis ? Color.black.opacity(0.10) : Color.white.opacity(0.17))
                                     .overlay {
-                                        Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.6)
+                                        Capsule().strokeBorder(
+                                            isLightChassis ? Color.black.opacity(0.12) : Color.white.opacity(0.18),
+                                            lineWidth: 0.65
+                                        )
                                     }
                                     .matchedGeometryEffect(id: "duoLeftMode", in: modeNS)
                             }
@@ -117,10 +147,11 @@ struct OneTapeDuoLeftHeaderBar: View {
             }
         }
         .padding(3)
-        .background(Color(white: 0.08).opacity(0.88), in: Capsule())
+        .background(hardwarePillFill, in: Capsule())
         .overlay {
-            Capsule().strokeBorder(.white.opacity(0.10), lineWidth: 0.7)
+            Capsule().strokeBorder(hardwareBorderColor, lineWidth: 0.75)
         }
+        .shadow(color: hardwareShadowColor, radius: 3, y: 1.5)
     }
 
     private var playlistToggleChip: some View {
@@ -132,13 +163,14 @@ struct OneTapeDuoLeftHeaderBar: View {
         } label: {
             Text(showPlaylists ? "歌单" : "专辑")
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.78))
+                .foregroundStyle(primaryInk.opacity(0.86))
                 .padding(.horizontal, 10)
                 .frame(height: 32)
-                .background(Color(white: 0.11), in: Capsule())
+                .background(hardwarePillFill, in: Capsule())
                 .overlay {
-                    Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.7)
+                    Capsule().strokeBorder(hardwareBorderColor, lineWidth: 0.75)
                 }
+                .shadow(color: hardwareShadowColor, radius: 3, y: 1.5)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(showPlaylists ? "切换回专辑磁带架" : "切换到播放列表")
@@ -148,11 +180,11 @@ struct OneTapeDuoLeftHeaderBar: View {
     private var searchField: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(.white.opacity(0.65))
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(secondaryInk)
             TextField("搜索专辑或艺人", text: $searchQuery)
-                .font(.system(size: 14.5))
-                .foregroundStyle(.white)
+                .font(.system(size: 14))
+                .foregroundStyle(primaryInk)
                 .focused($searchFocused)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -167,10 +199,10 @@ struct OneTapeDuoLeftHeaderBar: View {
                 }
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.82))
-                    .frame(width: 26, height: 26)
-                    .background(.white.opacity(0.12), in: Circle())
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(primaryInk.opacity(0.85))
+                    .frame(width: 24, height: 24)
+                    .background(isLightChassis ? Color.black.opacity(0.10) : Color.white.opacity(0.12), in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("关闭搜索")
@@ -178,11 +210,12 @@ struct OneTapeDuoLeftHeaderBar: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, 7)
-        .frame(height: 38)
-        .background(Color(white: 0.09).opacity(0.94), in: Capsule())
+        .frame(height: 36)
+        .background(hardwarePillFill, in: Capsule())
         .overlay {
-            Capsule().strokeBorder(.white.opacity(0.15), lineWidth: 0.75)
+            Capsule().strokeBorder(hardwareBorderColor, lineWidth: 0.75)
         }
+        .shadow(color: hardwareShadowColor, radius: 3, y: 1.5)
     }
 
     private func circleButton(
@@ -196,13 +229,14 @@ struct OneTapeDuoLeftHeaderBar: View {
             action()
         } label: {
             Image(systemName: systemName)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.78))
-                .frame(width: 36, height: 36)
-                .background(Color(white: 0.09).opacity(0.90), in: Circle())
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(primaryInk.opacity(0.86))
+                .frame(width: 34, height: 34)
+                .background(hardwarePillFill, in: Circle())
                 .overlay {
-                    Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.75)
+                    Circle().strokeBorder(hardwareBorderColor, lineWidth: 0.75)
                 }
+                .shadow(color: hardwareShadowColor, radius: 3, y: 1.5)
                 .contentShape(Circle())
         }
         .buttonStyle(OneTapeDockPressStyle())
@@ -230,7 +264,7 @@ struct OneTapeDuoSpineShelfView: View {
     let onLoadArtwork: (MusicCollection) -> Void
     let onImport: () -> Void
 
-    private let spineHeight: CGFloat = 68
+    private let spineHeight: CGFloat = 65
 
     var body: some View {
         if collections.isEmpty {
@@ -239,34 +273,18 @@ struct OneTapeDuoSpineShelfView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 Group {
                     if collections.count <= 24 {
-                        VStack(spacing: 6) {
+                        VStack(spacing: 5.5) {
                             spineRows
                         }
                     } else {
-                        LazyVStack(spacing: 6) {
+                        LazyVStack(spacing: 5.5) {
                             spineRows
                         }
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-                .padding(.bottom, 26)
-            }
-            .background {
-                // Dark anodized cassette rack trough with subtle side guide rails.
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(white: 0.045), Color(white: 0.025)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(.white.opacity(0.06), lineWidth: 0.8)
-                    }
-                    .padding(.horizontal, 6)
+                .padding(.horizontal, 10)
+                .padding(.top, 10)
+                .padding(.bottom, 14)
             }
             .accessibilityIdentifier("duoShelf.list")
         }

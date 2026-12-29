@@ -85,7 +85,7 @@ struct OneTapeBodySurface: View {
                                     .opacity(0.40).blendMode(.softLight)
                             }
                             OneTapeBodyMoldOverlay(
-                                isDarkShell: appearance.bodyColor == .black || appearance.bodyColor == .navy || appearance.bodyColor == .green,
+                                isDarkShell: !finish.isLightChassis,
                                 tilt: tilt,
                                 form: form
                             )
@@ -230,6 +230,29 @@ struct OneTapeBodyFinish {
         }
     }
 
+    /// Authoritative light/dark chassis classification so top-rail hardware keys
+    /// and segmented controls maintain crisp contrast across all 27 body finishes.
+    var isLightChassis: Bool {
+        if let material = appearance.bodyMaterial {
+            return !material.isDarkShell
+        }
+        switch appearance.bodyColor {
+        case .white, .dove:
+            return true
+        case .navy, .green, .slate, .cognac, .garden:
+            return false
+        case .black:
+            switch appearance.bodyStyle {
+            case .black: return false
+            case .graphite: return true
+            case .adaptive, .cover:
+                let rgb = OneTapeTransportMaterial(appearance: appearance, artworkColor: artworkColor).face
+                let luma = 0.2126 * rgb.red + 0.7152 * rgb.green + 0.0722 * rgb.blue
+                return luma > 0.52
+            }
+        }
+    }
+
     var brightness: Double {
         switch appearance.bodyColor {
         case .white, .dove: return 0.64
@@ -271,6 +294,10 @@ private struct OneTapeBodyShellMask: Shape {
         var path = Path(rect)
         path.addRoundedRect(in: form.pocketFrame,
                             cornerSize: CGSize(width: 19.12, height: 19.12))
+        if let companionBay = form.companionBayFrame {
+            path.addRoundedRect(in: companionBay,
+                                cornerSize: CGSize(width: 19.12, height: 19.12))
+        }
         if let lcd = form.lcdFrame {
             path.addRoundedRect(in: lcd,
                                 cornerSize: CGSize(width: 2.5, height: 2.5))

@@ -185,6 +185,7 @@ struct OneTapePlayerForm: Equatable, Sendable {
     let canvas: CGSize
     let cornerRadii: CornerRadii
     let pocketFrame: CGRect
+    let companionBayFrame: CGRect?
     let lcdFrame: CGRect?
     let cutoutFrame: CGRect?
     let supplyHub: CGPoint
@@ -195,12 +196,14 @@ struct OneTapePlayerForm: Equatable, Sendable {
     let verticalControlTrackFrame: CGRect?
 
     var hasLCD: Bool { lcdFrame != nil }
+    var isHorizontalPocket: Bool { pocketFrame.width > pocketFrame.height }
 
     static let phone = OneTapePlayerForm(
         isDuoFront: false,
         canvas: CGSize(width: 393, height: 852),
         cornerRadii: CornerRadii(topLeading: 59, bottomLeading: 59, bottomTrailing: 59, topTrailing: 59),
         pocketFrame: CGRect(x: 19.55, y: 68.3, width: 353.91, height: 553.8),
+        companionBayFrame: nil,
         lcdFrame: CGRect(x: 100.33, y: 651.12, width: 264.39, height: 165.63),
         cutoutFrame: nil,
         supplyHub: CGPoint(x: 212.34, y: 229.14),
@@ -222,6 +225,7 @@ struct OneTapePlayerForm: Equatable, Sendable {
         canvas: CGSize(width: 466, height: 678),
         cornerRadii: CornerRadii(topLeading: 8, bottomLeading: 8, bottomTrailing: 59, topTrailing: 59),
         pocketFrame: CGRect(x: 13.88, y: 61.97, width: 353.91, height: 553.8),
+        companionBayFrame: nil,
         lcdFrame: nil,
         cutoutFrame: CGRect(x: 399, y: 29, width: 37, height: 38),
         supplyHub: CGPoint(x: 206.67, y: 222.81),
@@ -232,37 +236,39 @@ struct OneTapePlayerForm: Equatable, Sendable {
         verticalControlTrackFrame: CGRect(x: 392.67, y: 207.33, width: 48.67, height: 81.33)
     )
 
-    /// Right-half unfolded iPhone Duo deck (`475 × 669 pt`, exact 50% of `951 × 669`).
-    /// Preserves 1:1 `353.91 × 553.8` cassette scale, runs all 15 Metal/GPU & painted
-    /// body finishes, omits the cover camera punch-hole, hugs the inner hinge (6pt)
-    /// and outer display bezel (55pt), and reserves a top rail for the 3-digit counter.
-    static let duoSplitRight = OneTapePlayerForm(
+    /// Unified full-width unfolded iPhone Duo unibody deck (`951 × 669 pt`, Wide & Book).
+    /// Runs ONE continuous Metal/GPU/painted body shell across both halves with symmetric
+    /// `55 pt` outer corners, twin flush-aligned `553.8 pt` recessed bays (`16 pt` each side
+    /// of the `x = 475.5` center hinge), unified top hardware rail, and right CNC keys.
+    static let duoUnibodyWide = OneTapePlayerForm(
         isDuoFront: true,
-        canvas: CGSize(width: 475, height: 669),
-        cornerRadii: CornerRadii(topLeading: 6, bottomLeading: 6, bottomTrailing: 55, topTrailing: 55),
-        pocketFrame: CGRect(x: 16.0, y: 68.0, width: 353.91, height: 553.8),
+        canvas: CGSize(width: 951, height: 669),
+        cornerRadii: CornerRadii(topLeading: 55, bottomLeading: 55, bottomTrailing: 55, topTrailing: 55),
+        pocketFrame: CGRect(x: 491.5, y: 68.0, width: 353.91, height: 553.8),
+        companionBayFrame: CGRect(x: 18.0, y: 68.0, width: 441.5, height: 553.8),
         lcdFrame: nil,
         cutoutFrame: nil,
-        supplyHub: CGPoint(x: 192.955, y: 244.0),
-        takeupHub: CGPoint(x: 192.955, y: 446.0),
-        transportCenterX: 423.0,
+        supplyHub: CGPoint(x: 668.455, y: 244.0),
+        takeupHub: CGPoint(x: 668.455, y: 446.0),
+        transportCenterX: 898.5,
         transportCentersY: [456.0, 519.0, 582.0],
-        modeKeyCenter: CGPoint(x: 423.0, y: 246.0),
-        verticalControlTrackFrame: CGRect(x: 398.67, y: 205.33, width: 48.67, height: 81.33)
+        modeKeyCenter: CGPoint(x: 898.5, y: 246.0),
+        verticalControlTrackFrame: CGRect(x: 874.17, y: 205.33, width: 48.67, height: 81.33)
     )
 
-    /// Upper-half horizontal unibody deck for unfolded Upright posture (`669 × 475 pt`,
-    /// exact top 50% of `669 × 951`). Houses a 1:1 horizontal `553.8 × 353.91` cassette
-    /// pocket, top mechanical counter rail, right-column CNC keys, and full body finishes.
-    static let duoUprightTop = OneTapePlayerForm(
+    /// Unified full-height unfolded iPhone Duo unibody deck (`669 × 951 pt`, Upright).
+    /// Runs ONE continuous body shell wrapping both the upper horizontal `553.8 × 353.91`
+    /// cassette bay + right CNC controls AND the lower recessed companion shelf bay.
+    static let duoUnibodyUpright = OneTapePlayerForm(
         isDuoFront: true,
-        canvas: CGSize(width: 669, height: 475),
-        cornerRadii: CornerRadii(topLeading: 55, bottomLeading: 6, bottomTrailing: 6, topTrailing: 55),
-        pocketFrame: CGRect(x: 20.0, y: 76.0, width: 553.8, height: 353.91),
+        canvas: CGSize(width: 669, height: 951),
+        cornerRadii: CornerRadii(topLeading: 55, bottomLeading: 55, bottomTrailing: 55, topTrailing: 55),
+        pocketFrame: CGRect(x: 20.0, y: 74.0, width: 553.8, height: 353.91),
+        companionBayFrame: CGRect(x: 20.0, y: 542.0, width: 629.0, height: 374.0),
         lcdFrame: nil,
         cutoutFrame: nil,
-        supplyHub: CGPoint(x: 196.0, y: 252.955),
-        takeupHub: CGPoint(x: 398.0, y: 252.955),
+        supplyHub: CGPoint(x: 196.0, y: 250.955),
+        takeupHub: CGPoint(x: 398.0, y: 250.955),
         transportCenterX: 618.0,
         transportCentersY: [256.0, 319.0, 382.0],
         modeKeyCenter: CGPoint(x: 618.0, y: 152.0),

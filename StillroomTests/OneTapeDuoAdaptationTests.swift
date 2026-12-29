@@ -102,35 +102,43 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
         XCTAssertFalse(posture.isBook)
     }
 
-    func testPlayerFormPreservesCassetteScaleAcrossPhoneCoverAndSplitRight() {
+    func testPlayerFormPreservesCassetteScaleAcrossPhoneCoverAndUnibodyDuo() {
         let phone = OneTapePlayerForm.phone
         let front = OneTapePlayerForm.duoFront
-        let splitRight = OneTapePlayerForm.duoSplitRight
-        let uprightTop = OneTapePlayerForm.duoUprightTop
+        let wide = OneTapePlayerForm.duoUnibodyWide
+        let upright = OneTapePlayerForm.duoUnibodyUpright
 
         XCTAssertEqual(phone.canvas, CGSize(width: 393, height: 852))
         XCTAssertEqual(front.canvas, CGSize(width: 466, height: 678))
-        XCTAssertEqual(splitRight.canvas, CGSize(width: 475, height: 669))
-        XCTAssertEqual(uprightTop.canvas, CGSize(width: 669, height: 475))
+        XCTAssertEqual(wide.canvas, CGSize(width: 951, height: 669))
+        XCTAssertEqual(upright.canvas, CGSize(width: 669, height: 951))
         XCTAssertEqual(phone.pocketFrame.size, front.pocketFrame.size)
-        XCTAssertEqual(phone.pocketFrame.size, splitRight.pocketFrame.size)
-        XCTAssertEqual(uprightTop.pocketFrame.width, phone.pocketFrame.height, accuracy: 0.01)
-        XCTAssertEqual(uprightTop.pocketFrame.height, phone.pocketFrame.width, accuracy: 0.01)
+        XCTAssertEqual(phone.pocketFrame.size, wide.pocketFrame.size)
+        XCTAssertEqual(upright.pocketFrame.width, phone.pocketFrame.height, accuracy: 0.01)
+        XCTAssertEqual(upright.pocketFrame.height, phone.pocketFrame.width, accuracy: 0.01)
+
+        // Wide unibody twin bays stay flush-aligned horizontally and symmetric (16pt each side of 475.5 hinge)
+        let wideBay = try? XCTUnwrap(wide.companionBayFrame)
+        XCTAssertEqual(wideBay?.minY ?? -1, wide.pocketFrame.minY, accuracy: 0.01)
+        XCTAssertEqual(wideBay?.height ?? -1, wide.pocketFrame.height, accuracy: 0.01)
+        XCTAssertEqual(475.5 - (wideBay?.maxX ?? 0), wide.pocketFrame.minX - 475.5, accuracy: 0.01)
+        XCTAssertNotNil(upright.companionBayFrame)
+
         XCTAssertTrue(phone.hasLCD)
         XCTAssertFalse(front.hasLCD)
-        XCTAssertFalse(splitRight.hasLCD)
+        XCTAssertFalse(wide.hasLCD)
         XCTAssertNotNil(front.cutoutFrame)
-        XCTAssertNil(splitRight.cutoutFrame)
+        XCTAssertNil(wide.cutoutFrame)
         XCTAssertEqual(front.transportCenterX, 417.0, accuracy: 0.01)
-        XCTAssertEqual(splitRight.transportCenterX, 423.0, accuracy: 0.01)
+        XCTAssertEqual(wide.transportCenterX, 898.5, accuracy: 0.01)
         XCTAssertEqual(front.transportCentersY.count, 3)
-        XCTAssertEqual(splitRight.transportCentersY.count, 3)
+        XCTAssertEqual(wide.transportCentersY.count, 3)
         XCTAssertEqual(front.transportCentersY[1] - front.transportCentersY[0], 63.0, accuracy: 0.01)
-        XCTAssertEqual(splitRight.transportCentersY[1] - splitRight.transportCentersY[0], 63.0, accuracy: 0.01)
-        XCTAssertEqual(front.cornerRadii.topLeading, 8)
-        XCTAssertEqual(front.cornerRadii.topTrailing, 59)
-        XCTAssertEqual(splitRight.cornerRadii.topLeading, 6)
-        XCTAssertEqual(splitRight.cornerRadii.topTrailing, 55)
+        XCTAssertEqual(wide.transportCentersY[1] - wide.transportCentersY[0], 63.0, accuracy: 0.01)
+        XCTAssertEqual(wide.cornerRadii.topLeading, 55)
+        XCTAssertEqual(wide.cornerRadii.topTrailing, 55)
+        XCTAssertEqual(upright.cornerRadii.bottomLeading, 55)
+        XCTAssertEqual(upright.cornerRadii.bottomTrailing, 55)
     }
 
     func testWindowShapeGridColumnsAndPostureFlags() {
@@ -250,6 +258,29 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
             if let exportDir, let data = image.pngData() {
                 try data.write(to: URL(fileURLWithPath: exportDir).appendingPathComponent("\(name).png"))
             }
+        }
+
+        // Also verify light ceramic-white chassis adaptation on Wide unibody
+        var lightAppearance = OneTapeAppearance()
+        lightAppearance.selectBodyColor(.white)
+        let lightView = OneTapeDuoOpenPlayerView(
+            appearance: lightAppearance,
+            windowShape: cases[0].1,
+            readout: readout,
+            artwork: sampleArtworks["alb-2"],
+            tapeProgress: 0.56,
+            albums: sampleAlbums,
+            libraryTracks: Track.demos,
+            queueTracks: Track.demos,
+            artworks: sampleArtworks,
+            currentCollectionID: "alb-2",
+            onTapFace: {},
+            leftCustomiserContent: { EmptyView() }
+        )
+        .frame(width: 951, height: 669)
+        let lightImage = try XCTUnwrap(Self.renderUIKitSnapshot(lightView, size: CGSize(width: 951, height: 669)))
+        if let exportDir, let data = lightImage.pngData() {
+            try data.write(to: URL(fileURLWithPath: exportDir).appendingPathComponent("duo-unibody-white.png"))
         }
 
         // Also verify companion Display stage & 3D Case Inspector overlay render cleanly

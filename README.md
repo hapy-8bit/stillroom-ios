@@ -8,6 +8,23 @@
 
 下方的记录包含历史版本与最新迭代。记录中引用的 Evidence、Artifacts、分析与生成目录为本机资料，未随公开源码上传。
 
+## 2026-12-29 iPhone Duo 展开态「整机一体机身 + 双等高凹槽」精修与 Navidrome 演示库实机验证
+
+在双屏磁带架 + 全功能卡座的基础上，进一步将展开后的 **iPhone Duo** 升级为**一整块连续折叠硬件机身**，使全部 15 款 Metal/GPU 材质、8 色喷漆与封面融合无缝贯穿左右/上下双屏（不涉及鸿蒙与网页工程）：
+
+- **整机一体双凹槽画布（[`OneTapeDuoForm.swift`](Stillroom/Domain/OneTapeDuoForm.swift)、[`OneTapeBodySurface.swift`](Stillroom/Features/OneTape/Player/OneTapeBodySurface.swift)、[`OneTapeBodyMoldOverlay.swift`](Stillroom/Features/OneTape/Player/OneTapeBodyMoldOverlay.swift)、[`OneTapeDuoOpenPlayerView.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoOpenPlayerView.swift)）**：
+  - 以 `OneTapePlayerForm.duoUnibodyWide`（`951×669 pt`，四外角统一 `55 pt`）与 `duoUnibodyUpright`（`669×951 pt`）替换半屏拼接结构，全屏仅驱动单个 Metal 机身表面，彻底消除中轴纹理断层；
+  - `OneTapeBodyShellMask` 与 `OneTapeBodyMoldOverlay` 同步裁切并绘制左侧内嵌磁带槽（`companionBayFrame`）与右侧/上部卡带仓（`pocketFrame`）的同规格 3D 阶梯倒角，在横展态保持 `y = 68..621.8 pt` 零误差等高齐平与中轴两侧各 `16 pt` 对称间距；
+  - 统一 `OneTapeBodyFinish.isLightChassis` 浅/深机身判定，左右两侧顶部栏（[`OneTapeDuoSpineShelfView.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoSpineShelfView.swift) 与 [`OneTapeDuoDeckTopRail.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoDeckTopRail.swift)）共享同一水平基线（中心 `y = 35 pt`），在陶瓷白、全息箔、暖铜等浅色/亮面机身上自动切换浅金属按键与深色高对比墨色；左槽自定义面板（[`OneTapeCustomiseTrayView.swift`](Stillroom/Features/OneTape/Customization/OneTapeCustomiseTrayView.swift)）同步适配横展与竖握高度，调整外观时四周整机实时联动。
+- **全材质宽/竖屏无拉伸与对称发光精修（[`OneTapeBodyShaderSource.swift`](Stillroom/Features/OneTape/Player/OneTapeBodyShaderSource.swift)、[`OneTapeGlowBodyShaderSource.swift`](Stillroom/Features/OneTape/Player/OneTapeGlowBodyShaderSource.swift)）**：
+  - `directionalRelief`（灰轨、纯色板、亚麻、贴纸轰炸）、`circuitGlow` 与 `seeThrough` 在 `designSize.x > 480` 时改为按 `393×852` 原始比例配合 `mirrored_repeat` 平铺采样，杜绝贴纸/织纹/螺丝横向拉伸；`seeThrough` 在双屏底部下巴与竖握中桥内实时啮合黄铜/不锈钢齿轮与双飞轮并动态拟合双凹槽亚克力光导管壁厚；
+  - 暖铜、暗铜、暗光、薄荷光 4 款发光机身的 `evaluateChassisLEDs` 针对横展与竖握定制 5 点微米级肩部音频 LED 与双凹槽下方对称导光槽，与按钮零遮挡。
+- **验证与未验证边界（如实记录）**：
+  - 源码检查：`node Tools/check-source.cjs` 通过（`480` 个维护代码文件，最大 `769` 行，无超 `800` 行文件）。
+  - 针对性单元测试与快照核验：在 `Stillroom iPhone Duo`（`5F188CE6-0B5E-4834-9B4D-F58F2DEA98BF`，iOS 27.3）通过 **10/10** 项测试（[`OneTapeDuoAdaptationTests`](StillroomTests/OneTapeDuoAdaptationTests.swift) 6/6、[`OneTapeScreenAvailabilityTests`](StillroomTests/OneTapeScreenAvailabilityTests.swift) 4/4），核验横展、书本半开、竖握与陶瓷白浅色自适应渲染快照。
+  - Navidrome 官方演示库实机验证：采用完整本地签名 Debug 编译（修复此前 `CODE_SIGNING_ALLOWED=NO` 导致模拟器 `SecItemAdd` 缺少钥匙串权限问题），通过仅限 Debug 模拟器的环境变量（源码无硬编码凭据）真实连接 `https://demo.navidrome.org` 并同步 `50` 张专辑与真实封面至本机容器（`catalog.json` `451 KB`），在 `Stillroom iPhone Duo`（`--display=3`）实机逐张核验 Disco 镜面砖（`60 FPS`）、暖铜（`56 FPS`）、透明机械、贴纸轰炸与全息箔五款一体机身效果；当前已保留数据部署并拉起（`PID 31610`）。
+  - 未验证项：未重跑 XCUITest 及其余未改动单元测试套件；未在真实物理折叠屏设备上验证连续铰链角拖动、实时音频流解码播控帧率与外屏倒置握持。
+
 ## 2026-12-29 iPhone Duo 展开态双屏「左磁带架 / 副屏 / 歌词 · 右全机身卡座」交互重构
 
 根据用户选定的双屏磁带机交互范式（参考 Surface Duo `tape · tape` 交互节奏）与 **Cassette 1.0.8** 参考基线，在本独立 iOS 工程内重构 **iPhone Duo** 展开态体验，彻底替换此前禁用机身材质与副屏的绿色电路板方案，使全部 15 款 Metal/GPU 机身材质、8 色喷漆、专辑封面融合与完整屏幕体系在展开态 100% 实时生效（不涉及鸿蒙与网页工程）：

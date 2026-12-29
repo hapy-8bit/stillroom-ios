@@ -9,6 +9,7 @@ enum OneTapeGlowBodyShaderSource {
     // chassis shoulder and a subtle acoustic light-guide along the lower LCD rail.
     static inline float3 evaluateChassisLEDs(
         float2 pos,
+        float2 designSize,
         float phase,
         float energy,
         float3 ledColor,
@@ -19,7 +20,71 @@ enum OneTapeGlowBodyShaderSource {
         float level = clamp(ambientFloor + energy * 0.88 + pulse * 0.14 * max(0.25, energy), 0.0, 1.0);
         float3 glow = float3(0.0);
 
-        // 5-pip micro status LED meter in top-right hardware shoulder (x: 274..346, y: 34)
+        if (designSize.x > 480.0 && designSize.x > designSize.y) {
+            // Wide unfolded Duo unibody (951×669): 5-pip audio meter centered in right top shoulder gap
+            for (int i = 0; i < 5; i++) {
+                float fi = float(i);
+                float2 center = float2(604.0 + fi * 15.5, 35.0);
+                float d = length(pos - center);
+                float lit = smoothstep(fi * 0.19 - 0.08, fi * 0.19 + 0.14, level);
+                float pipPower = mix(0.14, 1.0, lit);
+                glow += ledCore * exp(-d * d * 0.34) * (0.95 * pipPower)
+                      + ledColor * exp(-d * d * 0.018) * (0.34 * pipPower);
+            }
+            // Twin symmetrical bottom-chin optical light-guides beneath left bay & right cassette bay
+            if (pos.x > 46.0 && pos.x < 430.0) {
+                float dyL = abs(pos.y - 646.0);
+                float fadeL = smoothstep(56.0, 108.0, pos.x) * smoothstep(420.0, 368.0, pos.x);
+                float travelL = 0.62 + 0.38 * sin(pos.x * 0.025 - phase * 2.5);
+                float intL = fadeL * (0.22 + energy * 0.84 * travelL);
+                glow += ledCore * exp(-dyL * dyL * 1.10) * (0.52 * intL)
+                      + ledColor * exp(-dyL * dyL * 0.050) * (0.26 * intL);
+            }
+            if (pos.x > 516.0 && pos.x < 824.0) {
+                float dyR = abs(pos.y - 646.0);
+                float fadeR = smoothstep(526.0, 574.0, pos.x) * smoothstep(814.0, 766.0, pos.x);
+                float travelR = 0.62 + 0.38 * sin(pos.x * 0.025 - phase * 2.7);
+                float intR = fadeR * (0.22 + energy * 0.84 * travelR);
+                glow += ledCore * exp(-dyR * dyR * 1.10) * (0.52 * intR)
+                      + ledColor * exp(-dyR * dyR * 0.050) * (0.26 * intR);
+            }
+            // Outer left & right vertical shoulder slits
+            if (pos.y > 106.0 && pos.y < 576.0) {
+                float fadeV = smoothstep(114.0, 160.0, pos.y) * smoothstep(568.0, 520.0, pos.y);
+                float travelV = 0.65 + 0.35 * sin(pos.y * 0.022 - phase * 3.0);
+                float intV = fadeV * (0.18 + energy * 0.78 * travelV);
+                float dxL = abs(pos.x - 9.0);
+                float dxR = abs(pos.x - (designSize.x - 9.0));
+                float dxMin = min(dxL, dxR);
+                glow += ledCore * exp(-dxMin * dxMin * 1.15) * (0.44 * intV)
+                      + ledColor * exp(-dxMin * dxMin * 0.055) * (0.22 * intV);
+            }
+            return glow;
+        }
+
+        if (designSize.x > 480.0) {
+            // Upright unfolded Duo unibody (669×951): 5-pip meter in top shoulder + bottom chin slit
+            for (int i = 0; i < 5; i++) {
+                float fi = float(i);
+                float2 center = float2(246.0 + fi * 15.5, 35.0);
+                float d = length(pos - center);
+                float lit = smoothstep(fi * 0.19 - 0.08, fi * 0.19 + 0.14, level);
+                float pipPower = mix(0.14, 1.0, lit);
+                glow += ledCore * exp(-d * d * 0.34) * (0.95 * pipPower)
+                      + ledColor * exp(-d * d * 0.018) * (0.34 * pipPower);
+            }
+            if (pos.x > 96.0 && pos.x < 572.0) {
+                float dyB = abs(pos.y - 933.0);
+                float fadeB = smoothstep(106.0, 160.0, pos.x) * smoothstep(562.0, 508.0, pos.x);
+                float travelB = 0.62 + 0.38 * sin(pos.x * 0.025 - phase * 2.6);
+                float intB = fadeB * (0.22 + energy * 0.84 * travelB);
+                glow += ledCore * exp(-dyB * dyB * 1.10) * (0.52 * intB)
+                      + ledColor * exp(-dyB * dyB * 0.050) * (0.26 * intB);
+            }
+            return glow;
+        }
+
+        // Classic 393×852 portrait iPhone LEDs
         for (int i = 0; i < 5; i++) {
             float fi = float(i);
             float2 center = float2(278.0 + fi * 15.5, 34.0);
@@ -91,7 +156,7 @@ enum OneTapeGlowBodyShaderSource {
 
         // Subtle warm white-amber micro LED accents
         col += evaluateChassisLEDs(
-            pos, u.phase, u.energy,
+            pos, u.designSize, u.phase, u.energy,
             float3(1.0, 0.56, 0.16),
             float3(1.0, 0.88, 0.68),
             0.16
@@ -127,7 +192,7 @@ enum OneTapeGlowBodyShaderSource {
         col += satin * float3(0.95, 0.68, 0.52);
 
         col += evaluateChassisLEDs(
-            pos, u.phase, u.energy,
+            pos, u.designSize, u.phase, u.energy,
             float3(0.98, 0.44, 0.12),
             float3(1.0, 0.78, 0.45),
             0.18
@@ -156,7 +221,7 @@ enum OneTapeGlowBodyShaderSource {
 
         // Precision amber-orange audio-reactive LED array & chassis slits
         col += evaluateChassisLEDs(
-            pos, u.phase, u.energy,
+            pos, u.designSize, u.phase, u.energy,
             float3(0.98, 0.40, 0.10),
             float3(1.0, 0.78, 0.44),
             0.22
@@ -185,7 +250,7 @@ enum OneTapeGlowBodyShaderSource {
 
         // Luminous mint-emerald LED array & optical slits pulsing with music
         col += evaluateChassisLEDs(
-            pos, u.phase, u.energy,
+            pos, u.designSize, u.phase, u.energy,
             float3(0.14, 0.90, 0.66),
             float3(0.76, 1.0, 0.92),
             0.22
