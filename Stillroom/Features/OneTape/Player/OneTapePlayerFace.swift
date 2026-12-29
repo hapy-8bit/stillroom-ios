@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// A reference canvas in logical design points. Resource pixels are resolved by
 /// the image catalog; the window transform applies to drawing and controls once.
@@ -34,6 +35,8 @@ struct OneTapePlayerFace: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var windingDirection = 0
+    @State private var companionInteractionID = 0
+    @State private var pendingCompanionCycleTask: Task<Void, Never>?
 
     private let canvas = CGSize(width: 393, height: 852)
     private var bodyReveal: Double { openingPose?.bodyReveal ?? 1 }
@@ -135,6 +138,14 @@ struct OneTapePlayerFace: View {
                 }
             }
         }
+        .onChange(of: appearance.screenStyle) { _, _ in
+            pendingCompanionCycleTask?.cancel()
+            pendingCompanionCycleTask = nil
+        }
+        .onDisappear {
+            pendingCompanionCycleTask?.cancel()
+            pendingCompanionCycleTask = nil
+        }
     }
 
     private func face(scale: CGFloat, windowSize: CGSize) -> some View {
@@ -174,17 +185,21 @@ struct OneTapePlayerFace: View {
                 .frame(width: canvas.width, height: canvas.height)
                 .zIndex(1)
 
-            Button(action: onLCD) {
+            Button(action: handleLCDTap) {
                 OneTapeDisplay(style: appearance.screenStyle, readout: readout,
                     lyricsState: lyricsState,
                     visualization: visualization, quarterTurns: quarterTurns,
-                    lcdMaterial: OneTapeLCDMaterial(appearance: appearance, artworkColor: artworkColor))
+                    lcdMaterial: OneTapeLCDMaterial(appearance: appearance, artworkColor: artworkColor),
+                    windingDirection: windingDirection,
+                    companionInteractionID: companionInteractionID)
                     .frame(width: 264.39, height: 165.63)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .simultaneousGesture(
                 LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                    pendingCompanionCycleTask?.cancel()
+                    pendingCompanionCycleTask = nil
                     guard glassInteractionEnabled else { return }
                     onQuickCustomise(.screen)
                 }
@@ -198,10 +213,7 @@ struct OneTapePlayerFace: View {
             .accessibilityValue(readout.hasTrack
                 ? "\(appearance.screenStyle.resolvedStyle.rawValue)；\(screenAccessibilityState)；\(readout.positionLabel)；\(MediaTime.label(readout.durationSeconds))；\(readout.screenRemainingLabel)；\(readout.screenSideLabel)"
                 : appearance.screenStyle.resolvedStyle.rawValue)
-            .accessibilityHint(readout.hasTrack
-                ? (appearance.screenStyle.resolvedStyle == .meters
-                    ? "轻点切换屏幕样式；电平仅在可读取音频信号时显示" : "轻点切换屏幕样式")
-                : "查看播放器外观")
+            .accessibilityHint(lcdAccessibilityHint)
 
             key(quarterTurns == -1 ? .next : .previous,
                 y: OneTapeTransportGeometry.centersY[0], scale: scale)
@@ -222,6 +234,39 @@ struct OneTapePlayerFace: View {
             )
             .position(x: OneTapeTransportGeometry.centerX, y: 34)
             .opacity(bodyReveal)
+        }
+    }
+
+    private var lcdAccessibilityHint: String {
+        guard readout.hasTrack else { return "查看播放器外观" }
+        let style = appearance.screenStyle.resolvedStyle
+        if style == .meters { return "轻点切换屏幕样式；电平仅在可读取音频信号时显示" }
+        if style.isCompanion { return "轻点切换屏幕样式；连续轻点两下与角色互动" }
+        return "轻点切换屏幕样式"
+    }
+
+    /// Distinguishes single-tap screen switching from double-tap companion greeting
+    /// only while a companion character is active, keeping zero tap latency on all
+    /// readout and obsidian instrument screens.
+    private func handleLCDTap() {
+        guard appearance.screenStyle.resolvedStyle.isCompanion, readout.hasTrack else {
+            pendingCompanionCycleTask?.cancel()
+            pendingCompanionCycleTask = nil
+            onLCD()
+            return
+        }
+        if let pending = pendingCompanionCycleTask {
+            pending.cancel()
+            pendingCompanionCycleTask = nil
+            companionInteractionID &+= 1
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.72)
+            return
+        }
+        pendingCompanionCycleTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(230))
+            guard !Task.isCancelled else { return }
+            pendingCompanionCycleTask = nil
+            onLCD()
         }
     }
 

@@ -1,9 +1,10 @@
 import Foundation
 
-/// Unified 2-family screen taxonomy pairing the classic reflective pixel readout
-/// with five zero-bitmap obsidian dark-glass precision vector instruments.
+/// Unified 3-family screen taxonomy pairing classic reflective pixel readouts,
+/// reflective-LCD companion characters, and five zero-bitmap obsidian instruments.
 enum OneTapeScreenCategory: String, CaseIterable, Identifiable, Sendable {
     case readout
+    case companion
     case obsidian
 
     var id: String { rawValue }
@@ -11,6 +12,7 @@ enum OneTapeScreenCategory: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .readout: "经典读数"
+        case .companion: "陪伴角色"
         case .obsidian: "暗底精密屏"
         }
     }
@@ -18,6 +20,7 @@ enum OneTapeScreenCategory: String, CaseIterable, Identifiable, Sendable {
     var subtitle: String {
         switch self {
         case .readout: "原版浅灰反射像素屏"
+        case .companion: "浅灰反射液晶 · 真鼓点驱动与双击互动"
         case .obsidian: "黑曜石玻璃 · 零位图真实声学矢量"
         }
     }
@@ -25,6 +28,7 @@ enum OneTapeScreenCategory: String, CaseIterable, Identifiable, Sendable {
     var allStyles: [OneTapeAppearance.ScreenStyle] {
         switch self {
         case .readout: [.lcd, .lyrics]
+        case .companion: [.listener, .cat]
         case .obsidian: [.meters, .waterfall, .dunes, .oscilloscope, .name]
         }
     }
@@ -53,4 +57,7 @@ enum OneTapeScreenAvailability {
 extension OneTapeAppearance.ScreenStyle {
     var isSelectable: Bool { OneTapeScreenAvailability.selectableStyles.contains(self) }
     var resolvedStyle: Self { OneTapeScreenAvailability.resolvedStyle(self) }
+    var isCompanion: Bool { self == .listener || self == .cat }
+    var isReflectiveLCD: Bool { self == .lcd || self == .lyrics || isCompanion }
+    var requiresStudioPass: Bool { !isReflectiveLCD }
 }

@@ -382,12 +382,12 @@ struct OneTapeCarouselBodyDeckCard: View {
     }
 }
 
-/// Compact screen-style card matching Cassette 1.0.8's Screen carousel (`读数`
-/// light reflective card + obsidian dark-glass precision instrument cards).
+/// Compact screen-style card matching Cassette 1.0.8's Screen carousel (`读数` /
+/// `像素歌词` / `陪伴角色` light reflective cards + obsidian dark-glass instrument cards).
 struct OneTapeCarouselScreenCard: View {
     let style: OneTapeAppearance.ScreenStyle
 
-    private var isLightLCD: Bool { style == .lcd || style == .lyrics }
+    private var isLightLCD: Bool { style.isReflectiveLCD }
 
     private var symbolName: String {
         switch style {
@@ -398,6 +398,8 @@ struct OneTapeCarouselScreenCard: View {
         case .oscilloscope: "waveform.path.ecg"
         case .name: "text.alignleft"
         case .lyrics: "text.quote"
+        case .listener: "eyeglasses"
+        case .cat: "cat.fill"
         default: "waveform"
         }
     }
@@ -421,22 +423,61 @@ struct OneTapeCarouselScreenCard: View {
                 )
             }
 
-            VStack(spacing: 6) {
-                Image(systemName: symbolName)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(
-                        isLightLCD
-                            ? Color(white: 0.12)
-                            : Color(red: 0.95, green: 0.54, blue: 0.22).opacity(0.92)
-                    )
-                Text(style.customizationTitle)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(isLightLCD ? Color(white: 0.12) : .white.opacity(0.88))
-                    .lineLimit(1)
+            if style.isCompanion {
+                companionThumbnail
+            } else {
+                VStack(spacing: 6) {
+                    Image(systemName: symbolName)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(
+                            isLightLCD
+                                ? Color(white: 0.12)
+                                : Color(red: 0.95, green: 0.54, blue: 0.22).opacity(0.92)
+                        )
+                    Text(style.customizationTitle)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(isLightLCD ? Color(white: 0.12) : .white.opacity(0.88))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 6)
             }
-            .padding(.horizontal, 6)
         }
         .drawingGroup()
+    }
+
+    private var companionThumbnail: some View {
+        ZStack(alignment: .bottomLeading) {
+            if style == .cat {
+                ZStack {
+                    Image("OneTapeCompanionCatBody")
+                        .resizable()
+                        .interpolation(.none)
+                        .scaledToFit()
+                    Image("OneTapeCompanionCatDeck")
+                        .resizable()
+                        .interpolation(.none)
+                        .scaledToFit()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            } else {
+                Image("OneTapeCompanionGirlBase")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
+
+            Text(style.customizationTitle)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(Color(white: 0.12))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(
+                    Color(red: 0.86, green: 0.88, blue: 0.88).opacity(0.88),
+                    in: Capsule()
+                )
+                .padding(5)
+        }
     }
 }
 

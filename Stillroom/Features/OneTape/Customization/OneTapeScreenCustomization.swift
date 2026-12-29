@@ -77,7 +77,7 @@ struct OneTapeScreenCustomization: View {
         OneTapeCustomizationChip(
             title: style.customizationTitle,
             selected: appearance.screenStyle.resolvedStyle == style,
-            studioMarker: style != .lcd && style != .lyrics
+            studioMarker: style.requiresStudioPass
         ) {
             appearance.screenStyle = style
         }

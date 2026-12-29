@@ -68,6 +68,8 @@ extension OneTapeAppearance.ScreenStyle {
         case .rain: "雨窗"
         case .trails: "轨迹"
         case .lyrics: "像素歌词"
+        case .listener: "眼镜少女"
+        case .cat: "像素黑猫"
         }
     }
 
@@ -92,6 +94,8 @@ extension OneTapeAppearance.ScreenStyle {
         case .rain: "雨滴滑过烟青色玻璃。"
         case .trails: "细金光线轨迹余辉。"
         case .lyrics: "浅灰反射像素屏，采用读数同款像素字体与点阵进度框，随播放进度平滑滚动歌词。"
+        case .listener: "浅灰反射液晶平涂插画少女，随真实低频鼓点律动，暂停睁眼眨眼，双击屏幕轻唤回应。"
+        case .cat: "浅灰反射 1-bit 复古点阵黑猫，蹲在卡带顶端踩点轻晃，暂停静候打盹，双击摸头冒爱心。"
         }
     }
 

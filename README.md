@@ -8,6 +8,25 @@
 
 下方的记录包含历史版本与最新迭代。记录中引用的 Evidence、Artifacts、分析与生成目录为本机资料，未随公开源码上传。
 
+## 2026-12-29 独立「陪伴角色」浅灰反射 LCD 屏：眼镜少女、像素黑猫、真 PCM 鼓点与双击互动
+
+在本独立 iOS 工程内新增独立屏幕家族 **「陪伴角色」** 与两款原创浅灰反射 LCD 角色（不涉及鸿蒙与网页工程）：
+
+- **双原创浅灰反射 LCD 角色与高清 `@3x` 透明分层资产（[`OneTapeCompanionLCD.swift`](Stillroom/Features/OneTape/Player/OneTapeCompanionLCD.swift)、[`Assets.xcassets`](Stillroom/Resources/Assets.xcassets)）**：
+  - **「眼镜少女」（`.listener`）**：对齐原版浅灰反射液晶 5 色平涂硬件语言（墨黑/纯白/中灰 + 博朗橙 `#F26A0E` 复古耳麦），全新绘制青春低丸子头细圆框眼镜少女，包含像素级对齐的闭目沉醉（`OneTapeCompanionGirlBase`）与暂停睁眼（`OneTapeCompanionGirlAwake`）双态透明 PNG，采用纯净无字小剧场呈现；
+  - **「像素黑猫」（`.cat`）**：1-bit 复古掌机点阵黑猫剪影，拆分为可独立轻晃的猫身（`OneTapeCompanionCatBody`）与稳固锚定的底部卡带机缘（`OneTapeCompanionCatDeck`），随节奏飘起 1-bit 音符与耳罩脉冲；
+  - 两位角色均采用透明通道，实时联动 `OneTapeLCDMaterial`（经典黑、钛银、暖铜、复古绿等壳体自动同步角色背后的反射液晶底色），并完整兼容横屏 `90°` 旋转（`OneTapeScreenTurn`）与系统「减少动态效果」。
+- **真 PCM 低频鼓点物理引擎、物理快进联动与双击互动（[`OneTapeCompanionMotion.swift`](Stillroom/Domain/OneTapeCompanionMotion.swift)、[`OneTapePlayerFace.swift`](Stillroom/Features/OneTape/Player/OneTapePlayerFace.swift)、[`OneTapeDisplay.swift`](Stillroom/Features/OneTape/Player/OneTapeDisplay.swift)、[`OneTapeThermalPolicy.swift`](Stillroom/Services/OneTapeThermalPolicy.swift)）**：
+  - 接入现有 24 段实时 PCM FFT 音频信号，通过自适应基线检测真实低频鼓点（Kick）驱动弹簧阻尼点头与轻晃；暂停时平滑睁眼并带自然眨眼，静置 12 秒自动进入低功耗打盹态（飘起 `Z`）；长按快进/快退触发双向迎风倾斜与速度线；
+  - 保留单击 LCD 切屏、长按进入屏幕自定义不变，在角色屏上新增**双击 LCD 互动**（轻触震动反馈 + 眼镜少女睁眼害羞腮红与橙色声波环 / 像素黑猫弹跳冒 1-bit 爱心）；帧率纳入 `OneTapeThermalPolicy`（正常 30fps / 受限 20fps / 暂停打盹 12fps）。
+- **自定义分类与缩略卡接入（[`OneTapeAppearance.swift`](Stillroom/Domain/OneTapeAppearance.swift)、[`OneTapeScreenAvailability.swift`](Stillroom/Domain/OneTapeScreenAvailability.swift)、[`OneTapeCustomizationCatalog.swift`](Stillroom/Features/OneTape/Customization/OneTapeCustomizationCatalog.swift)、[`OneTapeCustomisePreviewCards.swift`](Stillroom/Features/OneTape/Customization/OneTapeCustomisePreviewCards.swift)、[`OneTapeCustomiseOverlay.swift`](Stillroom/Features/OneTape/Customization/OneTapeCustomiseOverlay.swift)、[`OneTapeScreenCustomization.swift`](Stillroom/Features/OneTape/Customization/OneTapeScreenCustomization.swift)）**：
+  - 在 `OneTapeScreenCategory` 新增独立 **「陪伴角色」** 分组（位于「经典读数」与「暗底精密屏」之间，暂全部免费开放测试）；底部滑选条展示实景浅灰角色微缩图。
+- **验证与未验证边界（如实记录）**：
+  - 源码检查：`node Tools/check-source.cjs` 通过（`471` 个维护代码文件，最大 `762` 行，无超 `800` 行文件）。
+  - 针对性单元测试：在唯一指定模拟器 `Stillroom iPhone 16 Pro`（`77CFAADC-0D5D-4E5B-864A-B5019465A476`）通过 **22/22** 项测试（[`OneTapeCompanionTests`](StillroomTests/OneTapeCompanionTests.swift) 4/4、[`OneTapeScreenAvailabilityTests`](StillroomTests/OneTapeScreenAvailabilityTests.swift) 4/4、[`OneTapeScreenStateTests`](StillroomTests/OneTapeScreenStateTests.swift) 5/5、[`OneTapeLCDLyricsTests`](StillroomTests/OneTapeLCDLyricsTests.swift) 5/5、[`OneTapePhase2AppearanceTests`](StillroomTests/OneTapePhase2AppearanceTests.swift) 4/4）。
+  - 模拟器安装与启动：最新 Debug 包（含 `StillroomWidget.appex`）已保留原数据覆盖安装并拉起至 `Stillroom iPhone 16 Pro`（`PID 43008`）。
+  - 未验证项：未重跑 XCUITest 及其余全量单元测试套件；未在真机 iPhone 上实测播放真 PCM 低频踩点观感、双击触觉手感、横竖屏实机旋转及耗电热控表现。
+
 ## 2026-12-28 Navidrome 图文搭建指南接入、局域网 ATS 放行与智能地址纠错
 
 在本独立 iOS 工程内完成 Navidrome 新手引导闭环与家庭 Wi-Fi / 浏览器粘贴连库体验优化（不涉及鸿蒙与网页工程）：

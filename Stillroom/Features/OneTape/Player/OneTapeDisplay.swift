@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Unified display router pairing the untouched classic reflective `.lcd` pixel
-/// readout with five zero-bitmap obsidian dark-glass vector precision instruments.
+/// Unified display router pairing classic reflective LCD readouts, reflective-LCD
+/// companion characters, and five zero-bitmap obsidian dark-glass instruments.
 struct OneTapeDisplay: View {
     let style: OneTapeAppearance.ScreenStyle
     var readout: OneTapePlaybackReadout = .empty
@@ -9,13 +9,15 @@ struct OneTapeDisplay: View {
     var visualization: AudioVisualizationSignal? = nil
     var quarterTurns: Int = 0
     var lcdMaterial: OneTapeLCDMaterial = .original
+    var windingDirection: Int = 0
+    var companionInteractionID: Int = 0
     var isPreview: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
     private var resolvedStyle: OneTapeAppearance.ScreenStyle { style.resolvedStyle }
-    private var isReflectiveLCD: Bool { resolvedStyle == .lcd || resolvedStyle == .lyrics }
+    private var isReflectiveLCD: Bool { resolvedStyle.isReflectiveLCD }
     private var isObsidian: Bool { !isReflectiveLCD }
 
     var body: some View {
@@ -29,6 +31,17 @@ struct OneTapeDisplay: View {
                     readout: readout,
                     lyricsState: lyricsState,
                     quarterTurns: quarterTurns,
+                    material: lcdMaterial,
+                    isPreview: isPreview
+                )
+                OneTapeLCDGlassOverlay()
+            } else if resolvedStyle.isCompanion {
+                OneTapeCompanionLCD(
+                    style: resolvedStyle,
+                    readout: readout,
+                    visualization: visualization,
+                    windingDirection: windingDirection,
+                    interactionID: companionInteractionID,
                     material: lcdMaterial,
                     isPreview: isPreview
                 )
