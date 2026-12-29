@@ -20,6 +20,10 @@ struct OneTapeCustomiseTrayView: View {
     let safeAreaBottom: CGFloat
     var hasLCD: Bool = true
     var isDuoOpen: Bool = false
+    var readout: OneTapePlaybackReadout = .empty
+    var lyricsState: OneTapeLyricsState = .idle
+    var visualization: AudioVisualizationSignal? = nil
+    var artworkColor: OneTapeTransportMaterial.RGB? = nil
     let onOpenAll: () -> Void
     let onDone: () -> Void
 
@@ -38,41 +42,44 @@ struct OneTapeCustomiseTrayView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let trayHeight = proxy.size.height * (1.0 - OneTapeCustomiseCameraPose.stageHeightFraction)
-            ZStack(alignment: .bottom) {
-                // Pure-black bottom studio carousel tray + floating 5-icon switcher bar.
-                VStack(spacing: 0) {
-                    headerRow
-                        .padding(.horizontal, 22)
-                        .padding(.top, 10)
-
-                    Spacer(minLength: 6)
-
-                    carouselStrip(containerWidth: isDuoOpen ? min(proxy.size.width, 580) : proxy.size.width)
-                        .frame(height: 82)
-
-                    if showsSubModeBar {
-                        subModeBar
+            if isDuoOpen {
+                duoLeftPaneBody(size: proxy.size)
+            } else {
+                let trayHeight = proxy.size.height * (1.0 - OneTapeCustomiseCameraPose.stageHeightFraction)
+                ZStack(alignment: .bottom) {
+                    // Pure-black bottom studio carousel tray + floating 5-icon switcher bar.
+                    VStack(spacing: 0) {
+                        headerRow
+                            .padding(.horizontal, 22)
                             .padding(.top, 10)
-                    } else {
-                        Spacer(minLength: 10)
+
+                        Spacer(minLength: 6)
+
+                        carouselStrip(containerWidth: proxy.size.width)
+                            .frame(height: 82)
+
+                        if showsSubModeBar {
+                            subModeBar
+                                .padding(.top, 10)
+                        } else {
+                            Spacer(minLength: 10)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        bottomSwitcherBar
+                            .padding(.horizontal, 24)
+                            .padding(.bottom, max(12, safeAreaBottom + 4))
                     }
-
-                    Spacer(minLength: 8)
-
-                    bottomSwitcherBar
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, max(12, safeAreaBottom + 4))
+                    .frame(width: proxy.size.width, height: max(254, trayHeight))
+                    .background(Color.black)
                 }
-                .frame(maxWidth: isDuoOpen ? 580 : .infinity)
-                .frame(width: proxy.size.width, height: max(254, trayHeight))
-                .background(Color.black)
-            }
-            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
-            .overlay(alignment: .topTrailing) {
-                doneButton
-                    .padding(.trailing, 18)
-                    .padding(.top, max(safeAreaTop + 48, 96))
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
+                .overlay(alignment: .topTrailing) {
+                    doneButton
+                        .padding(.trailing, 18)
+                        .padding(.top, max(safeAreaTop + 48, 96))
+                }
             }
         }
         .ignoresSafeArea(.container)
@@ -101,6 +108,149 @@ struct OneTapeCustomiseTrayView: View {
             scrollApplyTask?.cancel()
             scrollApplyTask = nil
         }
+    }
+
+    // MARK: - Duo Left-Pane Studio Customiser
+
+    private func duoLeftPaneBody(size: CGSize) -> some View {
+        let items = activeEntries
+        let selectedIndex = items.firstIndex(where: { $0.id == displaySelectedID }) ?? 0
+        let activeTitle = items.indices.contains(selectedIndex) ? items[selectedIndex].title : ""
+
+        return VStack(spacing: 0) {
+            // Top bar: tab title + All catalog pill + Done button
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("自定义 · \(tab.title)")
+                        .font(.custom("GeistMono-Regular", size: 10))
+                        .tracking(1.0)
+                        .foregroundStyle(Color(red: 0.96, green: 0.44, blue: 0.18))
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(activeTitle)
+                            .font(.system(size: 16.5, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.95))
+                            .lineLimit(1)
+                        if !items.isEmpty {
+                            Text("\(selectedIndex + 1)/\(items.count)")
+                                .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.white.opacity(0.42))
+                        }
+                    }
+                }
+                Spacer(minLength: 6)
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.65)
+                    onOpenAll()
+                } label: {
+                    Text("全部")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.90))
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 7)
+                        .background(.white.opacity(0.11), in: Capsule())
+                        .overlay { Capsule().strokeBorder(.white.opacity(0.10), lineWidth: 0.6) }
+                }
+                .buttonStyle(OneTapeDockPressStyle())
+                .accessibilityIdentifier("customization.all")
+
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.72)
+                    onDone()
+                } label: {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 36, height: 36)
+                        .background(Color(red: 0.95, green: 0.42, blue: 0.16), in: Circle())
+                }
+                .buttonStyle(OneTapeDockPressStyle())
+                .accessibilityLabel("完成自定义")
+                .accessibilityIdentifier("customization.done")
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, max(14, safeAreaTop))
+            .padding(.bottom, 10)
+
+            // Live contextual preview stage (shows full OneTapeDisplay on Screen tab)
+            Group {
+                if tab == .screen {
+                    GeometryReader { geo in
+                        let scale = min((geo.size.width - 28) / 264.39, (geo.size.height - 16) / 165.63)
+                        let w = 264.39 * scale
+                        let h = 165.63 * scale
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color(white: 0.05))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(.white.opacity(0.15), lineWidth: 1)
+                                }
+                                .shadow(color: .black.opacity(0.55), radius: 14, y: 6)
+
+                            OneTapeDisplay(
+                                style: appearance.screenStyle,
+                                readout: readout,
+                                lyricsState: lyricsState,
+                                visualization: visualization,
+                                quarterTurns: 0,
+                                lcdMaterial: OneTapeLCDMaterial(appearance: appearance, artworkColor: artworkColor),
+                                isPreview: true
+                            )
+                            .scaleEffect(scale * 0.92)
+                            .frame(width: w * 0.92, height: h * 0.92)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                        .frame(width: w, height: h)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .frame(maxHeight: 230)
+                } else {
+                    VStack(spacing: 10) {
+                        Image(systemName: iconName(for: tab))
+                            .font(.system(size: 28, weight: .light))
+                            .foregroundStyle(.white.opacity(0.72))
+                        Text("右侧机身实时预览生效中")
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.88))
+                        Text("直接轻点右侧的机身外壳、磁带仓或双滚轮，可随时切到对应自定义部位。")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.white.opacity(0.46))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 26)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color(white: 0.06).opacity(0.88))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(.white.opacity(0.08), lineWidth: 0.8)
+                            }
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
+                }
+            }
+            .frame(maxHeight: .infinity)
+
+            // Carousel + Sub-Mode bar + 5-Icon Hardware Switcher
+            VStack(spacing: 10) {
+                carouselStrip(containerWidth: size.width)
+                    .frame(height: 82)
+
+                if showsSubModeBar {
+                    subModeBar
+                }
+
+                bottomSwitcherBar
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, max(14, safeAreaBottom + 4))
+            }
+            .padding(.top, 8)
+        }
+        .frame(width: size.width, height: size.height)
+        .background(Color(white: 0.032))
     }
 
     // MARK: - Top Floating Done Button
@@ -176,7 +326,7 @@ struct OneTapeCustomiseTrayView: View {
 
     private var isSwatchCarousel: Bool {
         (tab == .reel && (reelSubMode == .teeth || reelSubMode == .metalFinish))
-            || (!isDuoOpen && tab == .body && bodySubMode == .paint)
+            || (tab == .body && bodySubMode == .paint)
     }
 
     private func carouselStrip(containerWidth: CGFloat) -> some View {
@@ -277,31 +427,7 @@ struct OneTapeCustomiseTrayView: View {
             }
 
         case .body:
-            if isDuoOpen,
-               entry.id.hasPrefix("board."),
-               let board = OneTapeDuoBoardColor(rawValue: String(entry.id.dropFirst("board.".count))) {
-                let p = OneTapeDuoBoardPalette(board)
-                OneTapeCarouselCardFrame(selected: isSelected, studioMarker: entry.studioMarker, width: 108, height: 68) {
-                    ZStack {
-                        LinearGradient(colors: [p.baseTop, p.baseBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        Path { path in
-                            path.move(to: CGPoint(x: 12, y: 20))
-                            path.addLine(to: CGPoint(x: 42, y: 20))
-                            path.addLine(to: CGPoint(x: 54, y: 34))
-                            path.addLine(to: CGPoint(x: 96, y: 34))
-                            path.move(to: CGPoint(x: 12, y: 48))
-                            path.addLine(to: CGPoint(x: 56, y: 48))
-                            path.addLine(to: CGPoint(x: 68, y: 38))
-                            path.addLine(to: CGPoint(x: 96, y: 38))
-                        }
-                        .stroke(p.traceHighlight.opacity(0.65), lineWidth: 1.8)
-                        Circle()
-                            .fill(p.pulseCore.opacity(0.9))
-                            .frame(width: 6, height: 6)
-                            .offset(x: 20, y: 0)
-                    }
-                }
-            } else if bodySubMode == .paint, let color = OneTapeAppearance.BodyColor(rawValue: entry.id) {
+            if bodySubMode == .paint, let color = OneTapeAppearance.BodyColor(rawValue: entry.id) {
                 let base = color.swiftUIColor
                 OneTapeCarouselColorSwatch(
                     highlight: base.opacity(0.95),
@@ -333,19 +459,7 @@ struct OneTapeCustomiseTrayView: View {
 
     @ViewBuilder
     private var subModeBar: some View {
-        if tab == .body && isDuoOpen {
-            HStack(spacing: 4) {
-                duoBoardTogglePill(title: "电流光效", active: appearance.duoBoardLights) {
-                    appearance.duoBoardLights.toggle()
-                }
-                duoBoardTogglePill(title: "电路板柔焦", active: appearance.duoBoardBlur) {
-                    appearance.duoBoardBlur.toggle()
-                }
-            }
-            .padding(3)
-            .background(.white.opacity(0.10), in: Capsule())
-            .overlay { Capsule().strokeBorder(.white.opacity(0.08), lineWidth: 0.6) }
-        } else if tab == .body {
+        if tab == .body {
             HStack(spacing: 2) {
                 ForEach(BodySubMode.allCases, id: \.self) { mode in
                     subModeButton(title: mode.title, active: bodySubMode == mode) {
@@ -372,22 +486,6 @@ struct OneTapeCustomiseTrayView: View {
             .background(.white.opacity(0.10), in: Capsule())
             .overlay { Capsule().strokeBorder(.white.opacity(0.08), lineWidth: 0.6) }
         }
-    }
-
-    private func duoBoardTogglePill(title: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            UISelectionFeedbackGenerator().selectionChanged()
-            action()
-        } label: {
-            Text(title)
-                .font(.system(size: 12, weight: active ? .semibold : .medium))
-                .foregroundStyle(.white.opacity(active ? 0.96 : 0.56))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .background(Capsule().fill(.white.opacity(active ? 0.18 : 0.0)))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
     }
 
     private func subModeButton(title: String, active: Bool, action: @escaping () -> Void) -> some View {

@@ -102,21 +102,35 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
         XCTAssertFalse(posture.isBook)
     }
 
-    func testPlayerFormPreservesCassetteScaleAndOmitsCoverLCD() {
+    func testPlayerFormPreservesCassetteScaleAcrossPhoneCoverAndSplitRight() {
         let phone = OneTapePlayerForm.phone
         let front = OneTapePlayerForm.duoFront
+        let splitRight = OneTapePlayerForm.duoSplitRight
+        let uprightTop = OneTapePlayerForm.duoUprightTop
 
         XCTAssertEqual(phone.canvas, CGSize(width: 393, height: 852))
         XCTAssertEqual(front.canvas, CGSize(width: 466, height: 678))
+        XCTAssertEqual(splitRight.canvas, CGSize(width: 475, height: 669))
+        XCTAssertEqual(uprightTop.canvas, CGSize(width: 669, height: 475))
         XCTAssertEqual(phone.pocketFrame.size, front.pocketFrame.size)
+        XCTAssertEqual(phone.pocketFrame.size, splitRight.pocketFrame.size)
+        XCTAssertEqual(uprightTop.pocketFrame.width, phone.pocketFrame.height, accuracy: 0.01)
+        XCTAssertEqual(uprightTop.pocketFrame.height, phone.pocketFrame.width, accuracy: 0.01)
         XCTAssertTrue(phone.hasLCD)
         XCTAssertFalse(front.hasLCD)
+        XCTAssertFalse(splitRight.hasLCD)
         XCTAssertNotNil(front.cutoutFrame)
+        XCTAssertNil(splitRight.cutoutFrame)
         XCTAssertEqual(front.transportCenterX, 417.0, accuracy: 0.01)
+        XCTAssertEqual(splitRight.transportCenterX, 423.0, accuracy: 0.01)
         XCTAssertEqual(front.transportCentersY.count, 3)
+        XCTAssertEqual(splitRight.transportCentersY.count, 3)
         XCTAssertEqual(front.transportCentersY[1] - front.transportCentersY[0], 63.0, accuracy: 0.01)
+        XCTAssertEqual(splitRight.transportCentersY[1] - splitRight.transportCentersY[0], 63.0, accuracy: 0.01)
         XCTAssertEqual(front.cornerRadii.topLeading, 8)
         XCTAssertEqual(front.cornerRadii.topTrailing, 59)
+        XCTAssertEqual(splitRight.cornerRadii.topLeading, 6)
+        XCTAssertEqual(splitRight.cornerRadii.topTrailing, 55)
     }
 
     func testWindowShapeGridColumnsAndPostureFlags() {
@@ -175,8 +189,7 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
     @MainActor
     func testUnfoldedDuoPlayerRendersAcrossWideBookAndUprightPostures() throws {
         var appearance = OneTapeAppearance()
-        appearance.duoBoardColor = .green
-        appearance.duoBoardLights = true
+        appearance.selectBodyColor(.slate)
         let readout = OneTapePlaybackReadout(
             title: "Midnight Cassette",
             artist: "Stillroom Trio",
@@ -186,8 +199,26 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
             isPreparing: false,
             trackIndex: 1,
             trackCount: 8,
-            trackID: "duo-sample"
+            trackID: "sea"
         )
+        let sampleAlbums = [
+            MusicCollection(id: "alb-1", kind: .album, title: "Stillroom Late Night", subtitle: "Stillroom Sessions", remoteID: "", trackIDs: ["sea", "window"], coverArtID: nil, year: 2026, duration: 2240),
+            MusicCollection(id: "alb-2", kind: .album, title: "Midnight Cassette", subtitle: "Harbor Trio", remoteID: "", trackIDs: ["night", "sea", "window"], coverArtID: nil, year: 2025, duration: 2810),
+            MusicCollection(id: "alb-3", kind: .album, title: "Analog Weather", subtitle: "Mono Tape Club", remoteID: "", trackIDs: ["sea", "night"], coverArtID: nil, year: 2024, duration: 3420),
+            MusicCollection(id: "alb-4", kind: .album, title: "午后的房间", subtitle: "Stillroom Sessions", remoteID: "", trackIDs: ["window"], coverArtID: nil, year: 2026, duration: 1920),
+            MusicCollection(id: "alb-5", kind: .album, title: "霓虹海风", subtitle: "City Pop Tape", remoteID: "", trackIDs: ["sea", "window", "night"], coverArtID: nil, year: 1986, duration: 2740),
+            MusicCollection(id: "alb-6", kind: .album, title: "磁带日记 Vol.2", subtitle: "Cassette Archive", remoteID: "", trackIDs: ["night"], coverArtID: nil, year: 2023, duration: 4800),
+            MusicCollection(id: "alb-7", kind: .album, title: "Velvet Static", subtitle: "Warm Bias", remoteID: "", trackIDs: ["sea"], coverArtID: nil, year: 2022, duration: 2540)
+        ]
+        let sampleArtworks: [String: UIImage] = [
+            "alb-1": Self.makeSwatchImage(UIColor(red: 0.86, green: 0.34, blue: 0.24, alpha: 1)),
+            "alb-2": Self.makeSwatchImage(UIColor(red: 0.16, green: 0.44, blue: 0.62, alpha: 1)),
+            "alb-3": Self.makeSwatchImage(UIColor(red: 0.84, green: 0.78, blue: 0.66, alpha: 1)),
+            "alb-4": Self.makeSwatchImage(UIColor(red: 0.24, green: 0.48, blue: 0.36, alpha: 1)),
+            "alb-5": Self.makeSwatchImage(UIColor(red: 0.62, green: 0.24, blue: 0.56, alpha: 1)),
+            "alb-6": Self.makeSwatchImage(UIColor(red: 0.76, green: 0.52, blue: 0.24, alpha: 1)),
+            "alb-7": Self.makeSwatchImage(UIColor(red: 0.22, green: 0.24, blue: 0.30, alpha: 1))
+        ]
         let exportDir = ProcessInfo.processInfo.environment["DUO_SNAPSHOT_DIR"]
 
         let cases: [(String, OneTapeDuoWindowShape)] = [
@@ -201,18 +232,135 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
                 appearance: appearance,
                 windowShape: shape,
                 readout: readout,
-                onTapFace: {}
+                artwork: sampleArtworks["alb-2"],
+                tapeProgress: 0.56,
+                albums: sampleAlbums,
+                libraryTracks: Track.demos,
+                queueTracks: Track.demos,
+                artworks: sampleArtworks,
+                currentCollectionID: "alb-2",
+                onTapFace: {},
+                leftCustomiserContent: { EmptyView() }
             )
             .frame(width: shape.size.width, height: shape.size.height)
 
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = 2.0
-            let image = try XCTUnwrap(renderer.uiImage, "Expected rendered image for \(name)")
+            let image = try XCTUnwrap(Self.renderUIKitSnapshot(view, size: shape.size), "Expected rendered image for \(name)")
             XCTAssertGreaterThan(image.size.width, 400)
             XCTAssertGreaterThan(image.size.height, 400)
             if let exportDir, let data = image.pngData() {
                 try data.write(to: URL(fileURLWithPath: exportDir).appendingPathComponent("\(name).png"))
             }
+        }
+
+        // Also verify companion Display stage & 3D Case Inspector overlay render cleanly
+        let inspectorView = ZStack {
+            Color(white: 0.04)
+            OneTapeDuoCaseInspectorOverlay(
+                collection: sampleAlbums[1],
+                tracks: Track.demos,
+                artwork: sampleArtworks["alb-2"],
+                currentTrackID: "sea",
+                isCurrentCollection: true,
+                isPlaying: true,
+                originRect: CGRect(x: 20, y: 120, width: 435, height: 68),
+                containerSize: CGSize(width: 475, height: 669),
+                initiallyPresented: true,
+                onBeginDeckSwap: { _, _ in },
+                onDismiss: {}
+            )
+        }
+        .frame(width: 475, height: 669)
+        let inspectorImage = try XCTUnwrap(Self.renderUIKitSnapshot(inspectorView, size: CGSize(width: 475, height: 669)))
+        if let exportDir, let data = inspectorImage.pngData() {
+            try data.write(to: URL(fileURLWithPath: exportDir).appendingPathComponent("duo-inspector.png"))
+        }
+
+        let jCardView = ZStack {
+            Color(white: 0.04)
+            OneTapeDuoCaseInspectorOverlay(
+                collection: sampleAlbums[1],
+                tracks: Track.demos,
+                artwork: sampleArtworks["alb-2"],
+                currentTrackID: "sea",
+                isCurrentCollection: true,
+                isPlaying: true,
+                originRect: CGRect(x: 20, y: 120, width: 435, height: 68),
+                containerSize: CGSize(width: 475, height: 669),
+                initiallyPresented: true,
+                initiallyShowingTracklist: true,
+                onBeginDeckSwap: { _, _ in },
+                onDismiss: {}
+            )
+        }
+        .frame(width: 475, height: 669)
+        let jCardImage = try XCTUnwrap(Self.renderUIKitSnapshot(jCardView, size: CGSize(width: 475, height: 669)))
+        if let exportDir, let data = jCardImage.pngData() {
+            try data.write(to: URL(fileURLWithPath: exportDir).appendingPathComponent("duo-inspector-jcard.png"))
+        }
+
+        let displayView = ZStack {
+            Color(white: 0.032)
+            OneTapeDuoDisplayStage(
+                mode: .display,
+                appearance: appearance,
+                readout: readout,
+                lyricsState: .idle,
+                artwork: sampleArtworks["alb-2"],
+                artworkColor: nil,
+                visualization: nil,
+                queueTracks: Track.demos,
+                onCycleScreen: {},
+                onOpenScreenCustomise: {},
+                onSelectQueueTrack: { _ in },
+                onSeek: { _ in },
+                onPinLyricsToLCD: {},
+                onRequestLyrics: {}
+            )
+        }
+        .frame(width: 475, height: 669)
+        let displayImage = try XCTUnwrap(Self.renderUIKitSnapshot(displayView, size: CGSize(width: 475, height: 669)))
+        if let exportDir, let data = displayImage.pngData() {
+            try data.write(to: URL(fileURLWithPath: exportDir).appendingPathComponent("duo-display-stage.png"))
+        }
+    }
+
+    @MainActor
+    private static func renderUIKitSnapshot<V: View>(_ view: V, size: CGSize) -> UIImage? {
+        let controller = UIHostingController(rootView: view)
+        controller.safeAreaRegions = []
+        let window: UIWindow
+        if let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene
+            ?? UIApplication.shared.connectedScenes.first as? UIWindowScene {
+            window = UIWindow(windowScene: scene)
+            window.frame = CGRect(origin: .zero, size: size)
+        } else {
+            window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        }
+        window.rootViewController = controller
+        window.isHidden = false
+        controller.view.frame = CGRect(origin: .zero, size: size)
+        controller.view.setNeedsLayout()
+        controller.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.12))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2.0
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            controller.view.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: true)
+        }
+        window.isHidden = true
+        return image
+    }
+
+    private static func makeSwatchImage(_ color: UIColor) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 96, height: 96), format: format).image { ctx in
+            color.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 96, height: 96))
+            UIColor.white.withAlphaComponent(0.24).setFill()
+            ctx.fill(CGRect(x: 16, y: 16, width: 64, height: 64), blendMode: .normal)
+            UIColor.black.withAlphaComponent(0.18).setFill()
+            ctx.fill(CGRect(x: 30, y: 30, width: 36, height: 36), blendMode: .normal)
         }
     }
 }

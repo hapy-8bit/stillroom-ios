@@ -230,13 +230,6 @@ enum OneTapeCustomiseCarouselCatalog {
             }
 
         case .body:
-            if isDuoOpen {
-                return OneTapeDuoBoardColor.allCases.map { board in
-                    Entry(id: "board.\(board.rawValue)", title: board.title, studioMarker: board != .original) {
-                        $0.duoBoardColor = board
-                    }
-                }
-            }
             if bodySubMode == .paint {
                 return OneTapeAppearance.BodyColor.allCases.map { color in
                     Entry(id: color.rawValue, title: color.customizationTitle, studioMarker: color != .black) {
@@ -290,7 +283,6 @@ enum OneTapeCustomiseCarouselCatalog {
             case .metalFinish: return appearance.reelFinish.rawValue
             }
         case .body:
-            if isDuoOpen { return "board.\(appearance.duoBoardColor.rawValue)" }
             if bodySubMode == .paint { return appearance.bodyColor.rawValue }
             if let mat = appearance.bodyMaterial { return "mat.\(mat.rawValue)" }
             return "style.\(appearance.bodyStyle.rawValue)"

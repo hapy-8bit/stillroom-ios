@@ -231,6 +231,43 @@ struct OneTapePlayerForm: Equatable, Sendable {
         modeKeyCenter: CGPoint(x: 417.0, y: 248.0),
         verticalControlTrackFrame: CGRect(x: 392.67, y: 207.33, width: 48.67, height: 81.33)
     )
+
+    /// Right-half unfolded iPhone Duo deck (`475 × 669 pt`, exact 50% of `951 × 669`).
+    /// Preserves 1:1 `353.91 × 553.8` cassette scale, runs all 15 Metal/GPU & painted
+    /// body finishes, omits the cover camera punch-hole, hugs the inner hinge (6pt)
+    /// and outer display bezel (55pt), and reserves a top rail for the 3-digit counter.
+    static let duoSplitRight = OneTapePlayerForm(
+        isDuoFront: true,
+        canvas: CGSize(width: 475, height: 669),
+        cornerRadii: CornerRadii(topLeading: 6, bottomLeading: 6, bottomTrailing: 55, topTrailing: 55),
+        pocketFrame: CGRect(x: 16.0, y: 68.0, width: 353.91, height: 553.8),
+        lcdFrame: nil,
+        cutoutFrame: nil,
+        supplyHub: CGPoint(x: 192.955, y: 244.0),
+        takeupHub: CGPoint(x: 192.955, y: 446.0),
+        transportCenterX: 423.0,
+        transportCentersY: [456.0, 519.0, 582.0],
+        modeKeyCenter: CGPoint(x: 423.0, y: 246.0),
+        verticalControlTrackFrame: CGRect(x: 398.67, y: 205.33, width: 48.67, height: 81.33)
+    )
+
+    /// Upper-half horizontal unibody deck for unfolded Upright posture (`669 × 475 pt`,
+    /// exact top 50% of `669 × 951`). Houses a 1:1 horizontal `553.8 × 353.91` cassette
+    /// pocket, top mechanical counter rail, right-column CNC keys, and full body finishes.
+    static let duoUprightTop = OneTapePlayerForm(
+        isDuoFront: true,
+        canvas: CGSize(width: 669, height: 475),
+        cornerRadii: CornerRadii(topLeading: 55, bottomLeading: 6, bottomTrailing: 6, topTrailing: 55),
+        pocketFrame: CGRect(x: 20.0, y: 76.0, width: 553.8, height: 353.91),
+        lcdFrame: nil,
+        cutoutFrame: nil,
+        supplyHub: CGPoint(x: 196.0, y: 252.955),
+        takeupHub: CGPoint(x: 398.0, y: 252.955),
+        transportCenterX: 618.0,
+        transportCentersY: [256.0, 319.0, 382.0],
+        modeKeyCenter: CGPoint(x: 618.0, y: 152.0),
+        verticalControlTrackFrame: CGRect(x: 593.67, y: 111.33, width: 48.67, height: 81.33)
+    )
 }
 
 /// Selectable circuit-board finishes for the unfolded iPhone Duo deck.

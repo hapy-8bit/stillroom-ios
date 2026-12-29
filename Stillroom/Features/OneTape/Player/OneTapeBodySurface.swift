@@ -35,7 +35,7 @@ struct OneTapeBodySurface: View {
     var body: some View {
         ZStack {
             if form.isDuoFront {
-                OneTapeDuoFrontBodyBase(tilt: tilt, isDarkShell: true)
+                OneTapeDuoFrontBodyBase(tilt: tilt, isDarkShell: true, form: form)
             } else {
                 OneTapeCleanBodyBase().equatable()
             }
@@ -130,6 +130,7 @@ struct OneTapeBodySurface: View {
 private struct OneTapeDuoFrontBodyBase: View {
     let tilt: CGSize
     let isDarkShell: Bool
+    let form: OneTapePlayerForm
 
     var body: some View {
         ZStack {
@@ -148,10 +149,10 @@ private struct OneTapeDuoFrontBodyBase: View {
                 startRadius: 12,
                 endRadius: 340
             )
-            OneTapeBodyMoldOverlay(isDarkShell: isDarkShell, tilt: tilt, form: .duoFront)
+            OneTapeBodyMoldOverlay(isDarkShell: isDarkShell, tilt: tilt, form: form)
         }
-        .frame(width: OneTapePlayerForm.duoFront.canvas.width,
-               height: OneTapePlayerForm.duoFront.canvas.height)
+        .frame(width: form.canvas.width,
+               height: form.canvas.height)
     }
 }
 

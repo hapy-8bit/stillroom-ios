@@ -8,6 +8,27 @@
 
 下方的记录包含历史版本与最新迭代。记录中引用的 Evidence、Artifacts、分析与生成目录为本机资料，未随公开源码上传。
 
+## 2026-12-29 iPhone Duo 展开态双屏「左磁带架 / 副屏 / 歌词 · 右全机身卡座」交互重构
+
+根据用户选定的双屏磁带机交互范式（参考 Surface Duo `tape · tape` 交互节奏）与 **Cassette 1.0.8** 参考基线，在本独立 iOS 工程内重构 **iPhone Duo** 展开态体验，彻底替换此前禁用机身材质与副屏的绿色电路板方案，使全部 15 款 Metal/GPU 机身材质、8 色喷漆、专辑封面融合与完整屏幕体系在展开态 100% 实时生效（不涉及鸿蒙与网页工程）：
+
+- **双屏专属硬件画布（[`OneTapeDuoForm.swift`](Stillroom/Domain/OneTapeDuoForm.swift)、[`OneTapeBodySurface.swift`](Stillroom/Features/OneTape/Player/OneTapeBodySurface.swift)、[`OneTapePlayerFace.swift`](Stillroom/Features/OneTape/Player/OneTapePlayerFace.swift)、[`OneTapeDuoDeckTopRail.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoDeckTopRail.swift)）**：
+  - 新增 `OneTapePlayerForm.duoSplitRight`（`475 × 669 pt`，适配横展/书本半开态右半屏，内铰链 `6 pt` / 外屏角 `55 pt`）与 `OneTapePlayerForm.duoUprightTop`（`669 × 475 pt`，适配竖握展开态上半屏横置一体机身），两者均保留 1:1 `353.91 × 553.8 pt` 卡带仓并原生贯通全部 15 款 GPU/质感机身材质、8 色喷漆、专辑封面混合、玻璃仓门与右侧 CNC 播控键；
+  - 在卡带仓上方内嵌机械控制条 `OneTapeDuoDeckTopRail`：3 位滚动里程表计数器（`0 0 0`～`9 9 9`）、带嵌框的红橙在播 LED、仓门弹出键（`⏏`）、博朗橙自定义圆键、3D 翻面微键（仅支持翻面的磁带显示）与设置微键。
+- **左屏磁带脊陈列架与 3D 翻盖装带编排（[`OneTapeDuoSpineShelfView.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoSpineShelfView.swift)、[`OneTapeDuoCaseInspectorOverlay.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoCaseInspectorOverlay.swift)）**：
+  - 顶部提供 `磁带架 | 副屏 | 歌词` 分段切换、内联搜索展开与洞察/导歌微按钮；
+  - **磁带脊架**：每盘专辑呈现为带透明亚克力高光、左置方形封面与封面色晕染纸脊的横排磁带盒，当前在播磁带脊底部直接嵌入红橙实时播放进度条与亮点头；
+  - **3D 取出、J-Card 翻面与跨屏翻盖装带**：轻点任一磁带脊，从原位 3D 立体弹出竖版亚克力磁带盒；轻点封面或列表键可 3D 翻至暗透 **J-Card Side A / Side B 曲目表**（含 `TYPE I NORMAL` 与底部条码，点击任意曲目直达播放）；轻点橙色播放键触发双屏联动——左屏前盖沿左侧铰链 3D 翻开 `-104°` 露出内托盘、微缩磁带向中缝滑出，同时右屏卡座弹出旧带、新带自上落入卡仓并复位计数器重新点亮 LED；轻点暗幕或关闭键按 3D 透视折回原槽位。
+- **左屏副屏模式、内联歌词与左屏实时自定义（[`OneTapeDuoDisplayStage.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoDisplayStage.swift)、[`OneTapeDuoOpenPlayerView.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoOpenPlayerView.swift)、[`OneTapeRoot+Duo.swift`](Stillroom/Features/OneTape/OneTapeRoot+Duo.swift)、[`OneTapeRoot.swift`](Stillroom/Features/OneTape/OneTapeRoot.swift)、[`OneTapeCustomiseOverlay.swift`](Stillroom/Features/OneTape/Customization/OneTapeCustomiseOverlay.swift)、[`OneTapeCustomiseTrayView.swift`](Stillroom/Features/OneTape/Customization/OneTapeCustomiseTrayView.swift)）**：
+  - **副屏模式**：在左屏以精密暗色表框呈现完整 `OneTapeDisplay`（经典读数 LCD、像素歌词 LCD、眼镜少女/像素黑猫陪伴角色及 5 款暗底精密屏），支持单击切屏、双击陪伴角色互动与下方当前磁带 Side A/B 曲目点播；
+  - **歌词模式**：直接在左屏滚动展示 LRC 同步歌词（点句跳转、手动滚动后「回到当前句」与「钉到副屏」快捷按钮）；
+  - **左屏不遮挡自定义**：展开态开启自定义时，面板嵌入左半屏（切换到「屏幕」页签时上方实时呈现 `OneTapeDisplay` 预览，点「全部」居中弹出完整网格），右半屏真实机身 100% 常亮可见且支持直触机身/磁带/滚轮切换部位；移除展开态多余的底部三页签导航栏与旧版 5 个绿色电路板实现文件（`OneTapeAppearance` 旧字段保持 Codable 向后兼容）。
+- **验证与未验证边界（如实记录）**：
+  - 源码检查：`node Tools/check-source.cjs` 通过（`480` 个维护代码文件，最大 `762` 行，无超 `800` 行文件）。
+  - 针对性单元测试与渲染核验：在唯一指定模拟器 `Stillroom iPhone Duo`（`5F188CE6-0B5E-4834-9B4D-F58F2DEA98BF`，iOS 27.3）通过 **10/10** 项核心测试（[`OneTapeDuoAdaptationTests`](StillroomTests/OneTapeDuoAdaptationTests.swift) 6/6、[`OneTapeScreenAvailabilityTests`](StillroomTests/OneTapeScreenAvailabilityTests.swift) 4/4），并通过真实 UIKit 场景渲染快照逐张核验横展 7 盘彩色磁带脊＋红橙进度条＋Slate 机身、竖握 669×951 横置一体机＋底部磁带架、3D 弹出磁带盒、J-Card A/B 面曲目表与副屏 LCD 队列，同时核验 `Stillroom iPhone Duo` 实跑内屏截图（`--display=3`，用户已保存的 Disco 镜面砖 GPU 机身与透明深蓝磁带实时生效、`60 FPS`）。
+  - 模拟器部署与启动：最新 Debug 包（含 `StillroomWidget.appex`）已保留数据覆盖安装并拉起至 `Stillroom iPhone Duo`（`PID 20496`）。
+  - 未验证项：未重跑 XCUITest 及其余未改动单元测试套件；未通过真实物理折叠屏设备测试铰链角连续拖动、真实音频加载时的跨屏翻盖动效帧率与折叠外屏倒置握持；本机仅存 Cassette 1.0.3 / 1.0.5 旧版资料，本轮交互以用户提供的双屏磁带视频为准，未对 Cassette 1.0.8 真机折叠态作未证实宣称。
+
 ## 2026-12-29 iPhone Duo 折叠屏双形态完整适配与默认模拟器切换
 
 在本独立 iOS 工程内参考原版 Cassette 1.0.5 架构完成 **iPhone Duo** 折叠屏外屏、展开内屏、书本半开姿态与系统旋转策略的完整适配，并将默认测试模拟器切换为 `Stillroom iPhone Duo`（不涉及鸿蒙与网页工程）：

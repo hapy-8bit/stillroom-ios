@@ -68,19 +68,6 @@ struct OneTapeLibraryView: View {
                 )
                 .ignoresSafeArea(.container)
 
-                if windowShape.isDuoOpen && duoAppearance.duoLibraryBoard {
-                    OneTapeDuoCircuitBoardView(
-                        color: duoAppearance.duoBoardColor,
-                        isLower: windowShape.isDuoUpright,
-                        isPlaying: false,
-                        lightsEnabled: false,
-                        blurred: true,
-                        reducedMotion: true
-                    )
-                    .opacity(0.45)
-                    .ignoresSafeArea(.container)
-                }
-
                 RadialGradient(
                     colors: [focalCrateAtmosphere.opacity(0.82), .clear],
                     center: .init(x: 0.5, y: 0.44),

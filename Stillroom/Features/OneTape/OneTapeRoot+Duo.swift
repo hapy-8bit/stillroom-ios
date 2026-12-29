@@ -6,18 +6,28 @@ extension OneTapeRoot {
     }
 
     var activePlayerHasLCD: Bool {
-        // Only classic portrait iPhone has an LCD screen; neither Duo cover nor
-        // unfolded Duo Open includes an LCD window (matching Cassette 1.0.5).
-        duoShape.display == .phone
+        // Straight iPhone mounts LCD on the chassis; unfolded iPhone Duo hosts the
+        // full OneTapeDisplay suite inside its left companion stage. Only the compact
+        // 466×678 cover screen omits the LCD.
+        duoShape.display != .front
     }
 
-    var duoOpenPlayer: some View {
+    private var currentDuoCollectionID: String? {
+        guard let currentID = music.player.currentTrack?.id else { return nil }
+        return (music.albums + music.playlists).first(where: { $0.trackIDs.contains(currentID) })?.id
+    }
+
+    func duoOpenPlayer(in geometry: GeometryProxy) -> some View {
         OneTapeDuoOpenPlayerView(
             appearance: store.appearance,
             windowShape: duoShape,
             readout: readout,
+            lyricsState: music.lyricsService.state,
             cassetteReadout: cassetteReadout,
             customPrint: resolvedCustomPrint,
+            artwork: currentArtwork,
+            artworkColor: bodyArtworkColor,
+            visualization: music.player.visualization,
             tiltMonitor: tiltMonitor,
             tapeProgress: OneTapeTapeGeometry.progress(
                 queueIDs: music.player.queue.ids,
@@ -25,41 +35,154 @@ extension OneTapeRoot {
                 currentID: music.player.currentTrack?.id,
                 position: music.player.position
             ),
-            trackChangeMotionRate: music.player.tapeTrackMotionRate ?? 0,
+            trackChangeMotionRate: music.player.tapeTrackMotionRate,
+            playbackMode: music.player.playbackMode,
+            albums: music.albums,
+            playlists: music.playlists,
+            libraryTracks: music.player.libraryTracks,
+            queueTracks: currentQueueTracks,
+            artworks: music.artworks,
+            currentCollectionID: currentDuoCollectionID,
+            isTapeFlipped: store.appearance.tapeStyle.supports3DFlip && isTapeFlipped,
+            customizingTab: (!opening.isVisible && store.presentation.customizationVisible)
+                ? store.customizationTab : nil,
+            glassInteractionEnabled: !opening.isVisible
+                && !store.presentation.customizationVisible
+                && store.panel == nil,
+            safeAreaTop: geometry.safeAreaInsets.top,
             onTapFace: {
                 if store.presentation.customizationVisible {
-                    withAnimation(menuAnimation) { store.toggleMenu() }
+                    withAnimation(menuAnimation) { store.closeCustomization() }
                 } else {
                     store.toggleMenu()
                 }
             },
-            isTapeFlipped: store.appearance.tapeStyle.supports3DFlip && isTapeFlipped,
-            customizingTab: (!opening.isVisible && store.presentation.customizationVisible)
-                ? store.customizationTab : nil,
+            onTransport: transport,
+            onSetGlassOpen: store.setGlassOpen,
+            onBeginWind: music.beginWindingForTape,
+            onEndWind: { music.endWindingForTape(resume: $0) },
+            onPlaybackMode: music.cyclePlaybackModeForTape,
+            onPlayPressBegan: music.player.warmForUpcomingPlay,
+            onQuickCustomise: { tab in
+                isTapeFlipped = false
+                UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.75)
+                withAnimation(menuAnimation) { store.openCustomization(tab: tab) }
+            },
             onCustomisePartTap: { tab in
                 withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.84)) {
                     store.customizationTab = tab
                 }
-            }
-        )
+            },
+            onToggleCustomise: {
+                isTapeFlipped = false
+                withAnimation(menuAnimation) { store.toggleCustomization() }
+            },
+            onFlipTape: performPhysicalTapeFlip,
+            onOpenSettings: { store.present(.settings) },
+            onCycleScreen: {
+                if readout.hasTrack { store.cycleScreen() }
+                else { store.present(.studio) }
+            },
+            onPinLyricsToLCD: {
+                store.appearance.screenStyle = .lyrics
+            },
+            onRequestLyrics: {
+                music.loadLyricsForCurrentTrack()
+            },
+            onSelectCollection: { collection, trackIndex in
+                let startID: String?
+                if let trackIndex, collection.trackIDs.indices.contains(trackIndex) {
+                    startID = collection.trackIDs[trackIndex]
+                } else {
+                    startID = collection.trackIDs.first
+                }
+                music.selectTrack(in: collection, startAt: startID, shuffle: false)
+            },
+            onSelectQueueTrack: { track in
+                music.player.choose(track, autoplay: true)
+            },
+            onLoadArtwork: { collection in
+                Task { await music.loadArtwork(for: collection) }
+            },
+            onSeek: { music.player.seek($0) },
+            onInsights: { store.navigate(to: .insights) },
+            onImport: { store.present(.sources) }
+        ) {
+            OneTapeCustomiseTrayView(
+                appearance: $store.appearance,
+                tab: $store.customizationTab,
+                drawings: drawingStore.drawings,
+                artworks: artworkStore.artworks,
+                thumbnailForDrawing: { drawingStore.thumbnail(for: $0) },
+                titleForDrawing: { drawingStore.displayTitle(for: $0) },
+                thumbnailForArtwork: { artworkStore.thumbnail(for: $0) },
+                titleForArtwork: { artworkStore.displayTitle(for: $0) },
+                safeAreaTop: geometry.safeAreaInsets.top,
+                safeAreaBottom: geometry.safeAreaInsets.bottom,
+                hasLCD: activePlayerHasLCD,
+                isDuoOpen: true,
+                readout: readout,
+                lyricsState: music.lyricsService.state,
+                visualization: music.player.visualization,
+                artworkColor: bodyArtworkColor,
+                onOpenAll: {
+                    withAnimation(menuAnimation) { duoFullCustomiseGridVisible = true }
+                },
+                onDone: {
+                    duoFullCustomiseGridVisible = false
+                    withAnimation(menuAnimation) { store.closeCustomization() }
+                }
+            )
+        }
     }
 
     @ViewBuilder
-    var duoOpenFloatingPlayControls: some View {
-        if duoShape.isDuoOpen,
-           !opening.isVisible,
-           store.presentation.destination == .player,
-           !store.presentation.customizationVisible,
-           !duoBoardMenuVisible,
-           store.panel == nil {
-            OneTapeDuoOpenPlayControls(
-                isPlaying: readout.isPlaying,
-                hasTrack: readout.hasTrack,
-                isLightBoard: store.appearance.duoBoardColor.isLightBoard,
-                onTransport: transport,
-                onPlayPressBegan: music.player.warmForUpcomingPlay
-            )
-            .transition(.opacity.combined(with: .scale(scale: 0.94)))
+    func duoFullCustomiseGridOverlay(in size: CGSize) -> some View {
+        if duoShape.isDuoOpen && store.presentation.customizationVisible && duoFullCustomiseGridVisible {
+            ZStack {
+                Color.black.opacity(0.48)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        withAnimation(menuAnimation) { duoFullCustomiseGridVisible = false }
+                    }
+
+                OneTapeCustomizationView(
+                    appearance: $store.appearance,
+                    tab: $store.customizationTab,
+                    readout: readout,
+                    lyricsState: music.lyricsService.state,
+                    cassetteReadout: cassetteReadout,
+                    customPrint: resolvedCustomPrint,
+                    drawings: drawingStore.drawings,
+                    artworks: artworkStore.artworks,
+                    thumbnailForDrawing: { drawingStore.thumbnail(for: $0) },
+                    titleForDrawing: { drawingStore.displayTitle(for: $0) },
+                    thumbnailForArtwork: { artworkStore.thumbnail(for: $0) },
+                    titleForArtwork: { artworkStore.displayTitle(for: $0) },
+                    visualization: music.player.visualization,
+                    onClose: {
+                        withAnimation(menuAnimation) { duoFullCustomiseGridVisible = false }
+                    },
+                    onStudio: { store.present(.studio) },
+                    onStartNewDrawing: { drawingRequest = .startNewDrawing },
+                    onStartHalftone: { halftoneRequest = .startNewArtwork },
+                    onEditDrawing: { drawingRequest = .editDrawing($0) },
+                    onToggleInkMode: toggleInkMode,
+                    onDeleteDrawing: deleteDrawing,
+                    onEditArtwork: { halftoneRequest = .editArtwork($0) },
+                    onReprintArtwork: reprintArtwork,
+                    onDeleteArtwork: deleteArtwork,
+                    onGetPaper: { drawingRequest = .exportPaper },
+                    onImportFromPhotos: { drawingRequest = .importFromPhotos },
+                    onImportFromFiles: { drawingRequest = .importFromFiles }
+                )
+                .frame(width: min(size.width - 36, 460),
+                       height: min(size.height - 56, 620))
+                .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+                .shadow(color: .black.opacity(0.68), radius: 30, y: 12)
+            }
+            .transition(.opacity)
+            .zIndex(2.8)
         }
     }
 
@@ -88,30 +211,6 @@ extension OneTapeRoot {
             }
             .transition(.opacity)
             .zIndex(3)
-        }
-    }
-
-    @ViewBuilder
-    var duoBoardMenuOverlay: some View {
-        if duoShape.isDuoOpen && duoBoardMenuVisible {
-            ZStack(alignment: .topTrailing) {
-                Color.black.opacity(0.28)
-                    .ignoresSafeArea()
-                    .onTapGesture {
-                        withAnimation(menuAnimation) { duoBoardMenuVisible = false }
-                    }
-
-                OneTapeDuoBoardMenu(
-                    appearance: $store.appearance,
-                    onDismiss: {
-                        withAnimation(menuAnimation) { duoBoardMenuVisible = false }
-                    }
-                )
-                .padding(.top, 72)
-                .padding(.trailing, 24)
-            }
-            .transition(.opacity)
-            .zIndex(2.5)
         }
     }
 

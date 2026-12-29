@@ -30,6 +30,13 @@ struct OneTapePlayerFace: View {
     var onQuickCustomise: (OneTapeCustomizationTab) -> Void = { _ in }
     var isTapeFlipped: Bool = false
     var customizingTab: OneTapeCustomizationTab? = nil
+    var suppressCustomiseZoom: Bool = false
+    var showsSplitTopRail: Bool = false
+    var isDeckLoadingSwap: Bool = false
+    var onSplitEjectTap: (() -> Void)? = nil
+    var onSplitCustomiseTap: (() -> Void)? = nil
+    var onSplitFlipTap: (() -> Void)? = nil
+    var onSplitSettingsTap: (() -> Void)? = nil
     var safeAreaTop: CGFloat = 54
     var form: OneTapePlayerForm = .phone
     var onCustomisePartTap: (OneTapeCustomizationTab) -> Void = { _ in }
@@ -42,6 +49,8 @@ struct OneTapePlayerFace: View {
     private var canvas: CGSize { form.canvas }
     private var bodyReveal: Double { openingPose?.bodyReveal ?? 1 }
     private var isCustomizing: Bool { customizingTab != nil }
+    private var effectiveZoomTab: OneTapeCustomizationTab? { suppressCustomiseZoom ? nil : customizingTab }
+    private var isZoomCustomizing: Bool { effectiveZoomTab != nil }
 
     private var chassisShape: UnevenRoundedRectangle {
         let r = form.cornerRadii
@@ -63,7 +72,7 @@ struct OneTapePlayerFace: View {
             let scale = max(0.01, min(proxy.size.width / canvas.width,
                                       proxy.size.height / canvas.height))
             let pose = OneTapeCustomiseCameraPose.resolve(
-                for: customizingTab,
+                for: effectiveZoomTab,
                 windowSize: proxy.size,
                 safeTop: safeAreaTop,
                 form: form
@@ -74,14 +83,14 @@ struct OneTapePlayerFace: View {
                 Color.black
                 if !form.isDuoFront {
                     OneTapeBodyFinish(appearance: appearance, artworkColor: artworkColor).backdrop
-                        .opacity(isCustomizing ? 0 : bodyReveal)
-                        .animation(cameraAnimation, value: isCustomizing)
+                        .opacity(isZoomCustomizing ? 0 : bodyReveal)
+                        .animation(cameraAnimation, value: isZoomCustomizing)
                 }
 
                 // Render the floating drop shadow on an independent solid rounded
                 // silhouette behind `face` so CoreAnimation never offscreen-blurs
                 // the live Metal body + spinning reels + LCD every frame.
-                if isCustomizing && customizingTab == .body {
+                if isZoomCustomizing && effectiveZoomTab == .body {
                     chassisShape
                         .fill(Color.black)
                         .frame(width: canvas.width, height: canvas.height)
@@ -108,7 +117,7 @@ struct OneTapePlayerFace: View {
                     }
                     .frame(width: canvas.width, height: canvas.height)
                     .overlay {
-                        if isCustomizing {
+                        if isZoomCustomizing {
                             chassisShape
                                 .strokeBorder(
                                     LinearGradient(
@@ -130,7 +139,7 @@ struct OneTapePlayerFace: View {
 
                 // Seamless studio stage floor mask: smoothly feathers the bottom of
                 // zoomed-in close-ups into the pure-black picker tray with zero harsh cuts.
-                if isCustomizing {
+                if isZoomCustomizing {
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
                         if pose.usesBottomFeather {
@@ -198,9 +207,31 @@ struct OneTapePlayerFace: View {
 
             cassette(reelRate: trackChangeMotionRate ?? (windingDirection != 0
                 ? Double(windingDirection) * OneTapeTransportRules.windingRate : readout.isPlaying ? 1 : 0))
+                .offset(y: isDeckLoadingSwap ? -38 : 0)
+                .scaleEffect(isDeckLoadingSwap ? 0.96 : 1.0)
+                .opacity(isDeckLoadingSwap ? 0.28 : 1.0)
+                .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.82), value: isDeckLoadingSwap)
                 .modifier(OneTapeOpeningCassetteTransform(pose: openingPose, windowSize: windowSize))
                 .frame(width: canvas.width, height: canvas.height)
                 .zIndex(1)
+
+            if showsSplitTopRail {
+                OneTapeDuoDeckTopRail(
+                    positionSeconds: readout.positionSeconds,
+                    isPlaying: readout.isPlaying,
+                    isDoorOpen: appearance.glassOpen,
+                    isLoadingSwap: isDeckLoadingSwap,
+                    isCustomizing: isCustomizing,
+                    isTapeFlipped: isTapeFlipped,
+                    supportsFlip: appearance.tapeStyle.supports3DFlip,
+                    isLightChassis: OneTapeBodyFinish(appearance: appearance, artworkColor: artworkColor).brightness > 0.5,
+                    onEject: { onSplitEjectTap?() },
+                    onAccentCustomise: { onSplitCustomiseTap?() },
+                    onFlipTape: { onSplitFlipTap?() },
+                    onSettings: { onSplitSettingsTap?() }
+                )
+                .zIndex(2)
+            }
 
             if let lcdFrame = form.lcdFrame {
                 Button(action: handleLCDTap) {

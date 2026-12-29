@@ -15,13 +15,13 @@ struct OneTapeRoot: View {
     @State private var albumCoverPickerVisible = false
     @State private var albumCoverTargetID: String?
     @State var bodyArtworkColor: OneTapeTransportMaterial.RGB?
-    @State private var drawingRequest: OneTapeDrawingWorkflowRequest?
-    @State private var halftoneRequest: OneTapeHalftoneWorkflowRequest?
+    @State var drawingRequest: OneTapeDrawingWorkflowRequest?
+    @State var halftoneRequest: OneTapeHalftoneWorkflowRequest?
     @State var drawingOperationNotice: String?
     @State var viewportSize: CGSize = CGSize(width: 393, height: 852)
     @State private var rootSafeAreaInsets: EdgeInsets = EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0)
     @State var isTapeFlipped = false
-    @State var duoBoardMenuVisible = false
+    @State var duoFullCustomiseGridVisible = false
     @State private var flipAudioTask: Task<Void, Never>?
     @State private var sourcesDetent: PresentationDetent = .medium
 
@@ -49,7 +49,7 @@ struct OneTapeRoot: View {
                 }
                 Group {
                     if duoShape.isDuoOpen {
-                        duoOpenPlayer
+                        duoOpenPlayer(in: geometry)
                     } else {
                         OneTapePlayerFace(
                             appearance: store.appearance,
@@ -174,13 +174,13 @@ struct OneTapeRoot: View {
                     .accessibilityHidden(store.presentation.destination != .insights)
                 }
 
-                if !opening.isVisible, store.presentation.customizationVisible {
+                if !opening.isVisible, store.presentation.customizationVisible, !duoShape.isDuoOpen {
                     customiseOverlay(in: geometry)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .zIndex(1)
                 }
 
-                duoBoardMenuOverlay
+                duoFullCustomiseGridOverlay(in: geometry.size)
                 duoFloatingSettingsOverlay(in: geometry.size)
 
             }
@@ -189,46 +189,36 @@ struct OneTapeRoot: View {
             .frame(width: geometry.size.width, height: geometry.size.height)
             .animation(pageCrossfadeAnimation, value: store.presentation.destination)
             .overlay(alignment: .bottom) {
-                // Keep mounted while player owns the scene so toggling menuVisible
-                // glides purely on GPU transforms without tearing down Liquid Glass
-                // or re-rendering the miniature cassette artwork on main thread.
-                if !opening.isVisible {
-                    ZStack {
-                        navigation
-                            .padding(.horizontal, duoShape.isDuoOpen ? 24 : 16)
-                            .padding(.bottom, duoShape.isDuoOpen ? 10 : 4)
-
-                        duoOpenFloatingPlayControls
-                            .padding(.bottom, 16)
-                    }
+                // Keep mounted while player owns the scene on phone/cover; on unfolded Duo
+                // the dual-screen player already exposes shelf/display/lyrics/customise
+                // directly, so only show the floating dock when viewing Insights/Library.
+                if !opening.isVisible && (!duoShape.isDuoOpen || store.presentation.destination != .player) {
+                    navigation
+                        .padding(.horizontal, duoShape.isDuoOpen ? 24 : 16)
+                        .padding(.bottom, duoShape.isDuoOpen ? 10 : 4)
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if !opening.isVisible {
+                if !opening.isVisible && !duoShape.isDuoOpen {
                     let showHUD = store.presentation.menuVisible
                         && store.presentation.destination == .player
                         && !store.presentation.customizationVisible
-                        && !duoBoardMenuVisible
                     OneTapePlayerTopControls(
                         isVisible: showHUD,
                         isTapeFlipped: isTapeFlipped,
                         supportsFlip: store.appearance.tapeStyle.supports3DFlip,
                         hasTrack: readout.hasTrack,
                         reducedMotion: reduceMotion,
-                        showsBoardMenu: duoShape.isDuoOpen,
                         onLyrics: {
                             music.loadLyricsForCurrentTrack()
                             store.present(.lyrics)
                         },
                         onFlipTape: performPhysicalTapeFlip,
-                        onBoardMenu: {
-                            withAnimation(menuAnimation) { duoBoardMenuVisible.toggle() }
-                        },
                         onSettings: { store.present(.settings) }
                     )
                     // Avoid iPhone Duo cover camera punch-hole at top-right (399, 29, 37×38).
                     .padding(.trailing, duoShape.isDuoFront ? 76 : 27)
-                    .offset(y: (duoShape.isDuoOpen ? 10 : -geometry.safeAreaInsets.top + (duoShape.isDuoFront ? 22 : 9))
+                    .offset(y: -geometry.safeAreaInsets.top + (duoShape.isDuoFront ? 22 : 9)
                         + (showHUD || reduceMotion ? 0 : -10))
                 }
             }
@@ -319,7 +309,7 @@ struct OneTapeRoot: View {
             panelContent(panel)
         }
         .onChange(of: duoShape.display) { _, _ in
-            duoBoardMenuVisible = false
+            duoFullCustomiseGridVisible = false
             if !activePlayerHasLCD && store.customizationTab == .screen {
                 store.customizationTab = .tape
             }
@@ -370,6 +360,7 @@ struct OneTapeRoot: View {
         }
         .onChange(of: store.presentation.customizationVisible) { _, visible in
             if visible { isTapeFlipped = false }
+            if !visible { duoFullCustomiseGridVisible = false }
         }
         .onChange(of: store.appearance.tapeStyle) { _, style in
             if !style.supports3DFlip {
@@ -551,7 +542,7 @@ struct OneTapeRoot: View {
                 onRefresh: { Task { await music.refresh() } },
                 onDisconnect: { Task { await music.disconnect() } },
                 onCancel: music.cancel,
-                onOpenLibrary: { store.panel = nil; store.navigate(to: .library) },
+                onOpenLibrary: { store.panel = nil; store.navigate(to: duoShape.isDuoOpen ? .player : .library) },
                 onPlayImported: playImportedTracks,
                 onClearOfflineCache: music.clearAllRemoteCache,
                 onExpandSheet: { sourcesDetent = .large }
@@ -599,7 +590,6 @@ struct OneTapeRoot: View {
     private var needsAudioVisualization: Bool {
         guard !opening.isVisible, !reduceMotion, scenePhase == .active,
               store.presentation.destination == .player else { return false }
-        if duoShape.isDuoOpen && store.appearance.duoBoardLights { return true }
         let style = store.appearance.screenStyle.resolvedStyle
         if activePlayerHasLCD && style != .lcd && style != .lyrics { return true }
         return store.appearance.bodyMaterial?.usesAudio == true
@@ -643,7 +633,7 @@ struct OneTapeRoot: View {
         return "\(trackID)|\(music.player.isPlaying)|\(music.player.queue.ids.count)|\(bucket)"
     }
 
-    private func performPhysicalTapeFlip() {
+    func performPhysicalTapeFlip() {
         guard store.appearance.tapeStyle.supports3DFlip else { return }
         flipAudioTask?.cancel()
         let needsGlassOpen = !store.appearance.glassOpen
@@ -687,7 +677,7 @@ struct OneTapeRoot: View {
         }
     }
 
-    private var currentQueueTracks: [Track] {
+    var currentQueueTracks: [Track] {
         let lookup = Dictionary(music.player.tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return music.player.queue.ids.compactMap { lookup[$0] }
     }
