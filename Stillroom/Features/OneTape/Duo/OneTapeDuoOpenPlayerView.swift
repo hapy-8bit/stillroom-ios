@@ -1,396 +1,257 @@
 import SwiftUI
 
-/// Unfolded iPhone Duo flagship cassette deck (`951×669` wide, `669×951` upright,
-/// and hinge-aware half-open book/flex posture). Shares the exact same authoritative
-/// playback readout, glass cover, reel motion, 3D B-side flip, and LCD screen engine
-/// as the portrait Walkman player.
+/// Unfolded iPhone Duo playback deck matching Cassette 1.0.5 `DuoOpenPlayerView`:
+/// - No LCD screen on Duo Open (hero focus is the full-scale recessed cassette
+///   deck over the exposed 3D-shaded audio PCB).
+/// - Wide flat (`951×669`): full-bleed upper PCB + red/black/white hanging cables
+///   + centered giant matte-black recessed cassette deck with left power cord plug.
+/// - Book half-folded (`< 160°` hinge angle): switches to the side-plug-free deck
+///   and hides hanging cables for a clean folded tabletop presentation.
+/// - Upright (`669×951`): upper half displays the upper PCB + centered recessed deck,
+///   metallic hinge bar spans the horizontal center fold, and lower half displays
+///   the dedicated lower buffer/line-amp PCB (`duoOpen.lowerBoard`) + vertical cables.
 struct OneTapeDuoOpenPlayerView: View {
     let appearance: OneTapeAppearance
     let windowShape: OneTapeDuoWindowShape
-    var readout: OneTapePlaybackReadout = .empty
-    var lyricsState: OneTapeLyricsState = .idle
+    let readout: OneTapePlaybackReadout
     var cassetteReadout: OneTapeCassetteReadout = .empty
     var customPrint: OneTapeResolvedPrint? = nil
-    var artworkColor: OneTapeTransportMaterial.RGB? = nil
-    var visualization: AudioVisualizationSignal? = nil
     var tiltMonitor: OneTapeTiltMonitor? = nil
     var tapeProgress: Double = 0
-    var trackChangeMotionRate: Double? = nil
-    var playbackMode: OneTapePlaybackMode = .listLoop
-    let glassInteractionEnabled: Bool
-    let onGlass: () -> Void
-    let onLCD: () -> Void
-    let onTransport: (OneTapeTransportAction) -> Void
-    let onSetGlassOpen: (Bool) -> Void
-    var onBeginWind: (Int) -> Void = { _ in }
-    var onEndWind: (Bool) -> Void = { _ in }
-    var onPlaybackMode: () -> Void = {}
-    var onPlayPressBegan: () -> Void = {}
-    var onQuickCustomise: (OneTapeCustomizationTab) -> Void = { _ in }
+    var trackChangeMotionRate: Double = 0
+    let onTapFace: () -> Void
     var isTapeFlipped: Bool = false
     var customizingTab: OneTapeCustomizationTab? = nil
-    var onCustomisePartTap: (OneTapeCustomizationTab) -> Void = { _ in }
+    var onCustomisePartTap: ((OneTapeCustomizationTab) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var windingDirection = 0
-    @State private var companionInteractionID = 0
-    @State private var pendingCompanionCycleTask: Task<Void, Never>?
 
     private var isCustomizing: Bool { customizingTab != nil }
-    private var upright: Bool { windowShape.isDuoUpright }
-    private var isBook: Bool { windowShape.isDuoBook }
+    private var showsSidePlugAndWideCables: Bool { !windowShape.isDuoUpright && !windowShape.isDuoBook }
 
-    private var reelRate: Double {
-        trackChangeMotionRate ?? (windingDirection != 0
-            ? Double(windingDirection) * OneTapeTransportRules.windingRate
-            : readout.isPlaying ? 1 : 0)
+    private var activeReelRate: Double {
+        if abs(trackChangeMotionRate) > 0.001 { return trackChangeMotionRate }
+        return readout.isPlaying ? 1.0 : 0.0
     }
 
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
-            let stageHeight = isCustomizing
-                ? size.height * OneTapeCustomiseCameraPose.stageHeightFraction
-                : size.height
-            let bottomClearance: CGFloat = isCustomizing ? 12 : 84
-
             ZStack {
-                OneTapeDuoCircuitBoardView(
-                    boardColor: appearance.duoBoardColor,
-                    upright: upright,
-                    isBook: isBook,
-                    blurred: appearance.duoBoardBlur,
-                    lightsEnabled: appearance.duoBoardLights,
-                    isPlaying: readout.isPlaying && !readout.isPreparing,
-                    visualization: visualization
-                )
-                .ignoresSafeArea()
-
+                if windowShape.isDuoUpright {
+                    uprightLayout(in: size)
+                } else {
+                    wideLayout(in: size)
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .clipped()
+            .contentShape(Rectangle())
+            .onTapGesture {
                 if isCustomizing {
-                    // Dim lower PCB cleanly into the black customizer tray
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        LinearGradient(
-                            colors: [.clear, .black.opacity(0.65), .black],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .frame(height: 54)
-                        Color.black
-                            .frame(height: max(0, size.height - stageHeight))
-                    }
-                    .allowsHitTesting(false)
+                    onCustomisePartTap?(.body)
+                } else {
+                    onTapFace()
                 }
-
-                // Active posture layout within the available stage
-                Group {
-                    if upright {
-                        uprightLayout(width: size.width, height: stageHeight, bottomClearance: bottomClearance)
-                    } else if isBook && !isCustomizing {
-                        wideBookLayout(width: size.width, height: stageHeight, bottomClearance: bottomClearance)
-                    } else {
-                        wideFlatLayout(width: size.width, height: stageHeight, bottomClearance: bottomClearance)
-                    }
-                }
-                .frame(width: size.width, height: stageHeight, alignment: .top)
-                .frame(maxHeight: .infinity, alignment: .top)
-                .animation(reduceMotion ? nil : .spring(response: 0.40, dampingFraction: 0.86), value: isCustomizing)
-                .animation(reduceMotion ? nil : .spring(response: 0.40, dampingFraction: 0.86), value: isBook)
-                .animation(reduceMotion ? nil : .spring(response: 0.40, dampingFraction: 0.86), value: upright)
             }
         }
-        .onChange(of: appearance.screenStyle) { _, _ in
-            pendingCompanionCycleTask?.cancel()
-            pendingCompanionCycleTask = nil
-        }
-        .onDisappear {
-            pendingCompanionCycleTask?.cancel()
-            pendingCompanionCycleTask = nil
-        }
+        .ignoresSafeArea()
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("duoOpen.player")
     }
 
-    // MARK: - Wide Flat Layout (`951 × 669`)
+    // MARK: - Wide Unfolded Layout (951 × 669)
 
-    private func wideFlatLayout(width: CGFloat, height: CGFloat, bottomClearance: CGFloat) -> some View {
-        let usableH = max(220, height - bottomClearance - 36)
-        let deckScale = isCustomizing
-            ? min((width - 80) / 553.8, (usableH - 24) / 353.91, 0.94)
-            : min((width - 140) / 553.8, (usableH * 0.64) / 353.91, 0.99)
-
-        return VStack(spacing: isCustomizing ? 12 : 20) {
-            Spacer(minLength: isCustomizing ? 22 : 34)
-
-            horizontalDeckBay(scale: deckScale)
-
-            if !isCustomizing {
-                HStack(alignment: .center, spacing: 24) {
-                    lcdModule(width: 236, height: 148)
-                    OneTapeDuoOpenPlayControls(
-                        appearance: appearance,
-                        readout: readout,
-                        artworkColor: artworkColor,
-                        playbackMode: playbackMode,
-                        trackChangeMotionRate: trackChangeMotionRate,
-                        onTransport: onTransport,
-                        onBeginWind: { dir in windingDirection = dir; onBeginWind(dir) },
-                        onEndWind: { resume in windingDirection = 0; onEndWind(resume) },
-                        onPlaybackMode: onPlaybackMode,
-                        onPlayPressBegan: onPlayPressBegan,
-                        onToggleGlass: { onSetGlassOpen(!appearance.glassOpen) }
-                    )
-                }
-            } else if customizingTab == .screen {
-                lcdModule(width: 256, height: 160)
-            }
-
-            Spacer(minLength: bottomClearance)
-        }
-        .frame(width: width, height: height)
-    }
-
-    // MARK: - Wide Book Posture (`951 × 669`, vertical crease at center)
-
-    private func wideBookLayout(width: CGFloat, height: CGFloat, bottomClearance: CGFloat) -> some View {
-        let gutter: CGFloat = 28
-        let halfW = max(180, (width - gutter) / 2)
-        let deckScale = min((halfW - 36) / 553.8, (height - bottomClearance - 60) / 353.91, 0.78)
-        let lcdW = min(halfW - 44, 304)
-        let lcdH = lcdW * (165.63 / 264.39)
-
-        return HStack(spacing: gutter) {
-            VStack {
-                Spacer(minLength: 24)
-                horizontalDeckBay(scale: deckScale)
-                Spacer(minLength: bottomClearance)
-            }
-            .frame(width: halfW, height: height)
-
-            VStack(spacing: 24) {
-                Spacer(minLength: 24)
-                lcdModule(width: lcdW, height: lcdH)
-                OneTapeDuoOpenPlayControls(
-                    appearance: appearance,
-                    readout: readout,
-                    artworkColor: artworkColor,
-                    playbackMode: playbackMode,
-                    trackChangeMotionRate: trackChangeMotionRate,
-                    onTransport: onTransport,
-                    onBeginWind: { dir in windingDirection = dir; onBeginWind(dir) },
-                    onEndWind: { resume in windingDirection = 0; onEndWind(resume) },
-                    onPlaybackMode: onPlaybackMode,
-                    onPlayPressBegan: onPlayPressBegan,
-                    onToggleGlass: { onSetGlassOpen(!appearance.glassOpen) }
-                )
-                Spacer(minLength: bottomClearance)
-            }
-            .frame(width: halfW, height: height)
-        }
-        .frame(width: width, height: height)
-    }
-
-    // MARK: - Upright / Flex Laptop Posture (`669 × 951`, crease at y = H/2)
-
-    private func uprightLayout(width: CGFloat, height: CGFloat, bottomClearance: CGFloat) -> some View {
-        let creaseY = isCustomizing ? height : height * 0.5
-        let upperH = max(200, creaseY - 14)
-        let deckScale = min((width - 68) / 553.8, (upperH - 42) / 353.91, 0.98)
-
-        return VStack(spacing: 0) {
-            // Upper half above fold crease: cassette deck bay
-            VStack {
-                Spacer(minLength: 20)
-                horizontalDeckBay(scale: deckScale)
-                Spacer(minLength: 16)
-            }
-            .frame(width: width, height: upperH)
-
-            if !isCustomizing {
-                Spacer(minLength: 28) // Clean fold-crease avoidance band
-
-                // Lower half below fold crease (`duoOpen.lowerBoard` control deck)
-                VStack(spacing: 26) {
-                    Spacer(minLength: 8)
-                    lcdModule(width: min(width - 96, 326), height: min(width - 96, 326) * (165.63 / 264.39))
-                    OneTapeDuoOpenPlayControls(
-                        appearance: appearance,
-                        readout: readout,
-                        artworkColor: artworkColor,
-                        playbackMode: playbackMode,
-                        trackChangeMotionRate: trackChangeMotionRate,
-                        onTransport: onTransport,
-                        onBeginWind: { dir in windingDirection = dir; onBeginWind(dir) },
-                        onEndWind: { resume in windingDirection = 0; onEndWind(resume) },
-                        onPlaybackMode: onPlaybackMode,
-                        onPlayPressBegan: onPlayPressBegan,
-                        onToggleGlass: { onSetGlassOpen(!appearance.glassOpen) }
-                    )
-                    Spacer(minLength: bottomClearance)
-                }
-                .frame(width: width, height: max(180, height - creaseY - 14))
-                .accessibilityIdentifier("duoOpen.lowerBoard")
-            }
-        }
-        .frame(width: width, height: height, alignment: .top)
-    }
-
-    // MARK: - Horizontal Cassette Deck Housing
-
-    private func horizontalDeckBay(scale: CGFloat) -> some View {
-        let bayWidth = 553.8 * scale
-        let bayHeight = 353.91 * scale
-        let isLight = appearance.duoBoardColor.isLightBoard
+    private func wideLayout(in size: CGSize) -> some View {
+        let baseDeck = OneTapeDuoHardwareBaker.deckLogicalSize // 607.5 × 369
+        // Scale to Cassette 1.0.5 hero proportions while clearing top HUD and bottom dock.
+        let verticalMargin: CGFloat = isCustomizing ? 210 : 168
+        let horizontalMargin: CGFloat = 92
+        let assemblyScale = max(
+            0.55,
+            min((size.width - horizontalMargin) / baseDeck.width,
+                (size.height - verticalMargin) / baseDeck.height)
+        )
+        let deckWidth = baseDeck.width * assemblyScale
+        let deckHeight = baseDeck.height * assemblyScale
+        let centerY = size.height * 0.5 - (isCustomizing ? 46 : 26)
 
         return ZStack {
-            // Machined outer anodized deck chassis casting realistic board shadow
-            RoundedRectangle(cornerRadius: 24 * scale, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: isLight
-                            ? [Color(white: 0.22), Color(white: 0.14)]
-                            : [Color(white: 0.15), Color(white: 0.08)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: bayWidth + 24 * scale, height: bayHeight + 24 * scale)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24 * scale, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [.white.opacity(0.24), .white.opacity(0.05), .black.opacity(0.65)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1.4
-                        )
-                }
-                .shadow(color: .black.opacity(0.58), radius: 22, y: 12)
-
-            // Live portrait cassette module rotated -90° into canonical horizontal deck orientation
-            OneTapeCassette3DFlip(
-                isFlipped: isTapeFlipped,
-                isDarkShell: appearance.tapeStyle.usesLightInk,
+            OneTapeDuoCircuitBoardView(
+                color: appearance.duoBoardColor,
+                isLower: false,
+                isPlaying: readout.isPlaying,
+                lightsEnabled: appearance.duoBoardLights,
+                blurred: appearance.duoBoardBlur,
                 reducedMotion: reduceMotion
-            ) {
-                cassetteSideControl(side: .a)
-            } back: {
-                cassetteSideControl(side: .b)
-            }
-            .frame(width: 353.91, height: 553.8)
-            .rotationEffect(.degrees(-90))
-            .frame(width: 553.8, height: 353.91)
-            .scaleEffect(scale)
-            .frame(width: bayWidth, height: bayHeight)
-            .overlay {
-                if isCustomizing {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            onCustomisePartTap(customizingTab == .tape ? .print : .tape)
-                        }
-                }
-            }
-        }
-        .accessibilityIdentifier("duoOpen.deck")
-    }
-
-    private func cassetteSideControl(side: OneTapeCassetteSide) -> some View {
-        OneTapeGlassControl(
-            isOpen: appearance.glassOpen,
-            summary: "\(appearance.tapeStyle.customizationTitle)，\(side == .a ? "A 面" : "B 面")",
-            isEnabled: glassInteractionEnabled,
-            onTap: onGlass,
-            onSetOpen: onSetGlassOpen
-        ) { progress, isTransitioning in
-            OneTapeGlassCover(
-                appearance: appearance,
-                cassetteReadout: cassetteReadout,
-                customPrint: customPrint,
-                tiltMonitor: tiltMonitor,
-                progress: progress,
-                isTransitioning: isTransitioning,
-                reelRate: reelRate,
-                tapeProgress: tapeProgress,
-                side: side
             )
+            .ignoresSafeArea()
+
+            if showsSidePlugAndWideCables {
+                let cableImage = OneTapeDuoHardwareBaker.cablesImage(upright: false)
+                Image(uiImage: cableImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 96 * min(1.2, assemblyScale), height: max(160, size.height - (centerY + deckHeight * 0.42)))
+                    .position(x: size.width * 0.5, y: centerY + deckHeight * 0.46 + (size.height - (centerY + deckHeight * 0.42)) * 0.48)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+
+            recessedDeckWithCassette(
+                deckWidth: deckWidth,
+                deckHeight: deckHeight,
+                withSidePlug: showsSidePlugAndWideCables
+            )
+            .position(x: size.width * 0.5, y: centerY)
+            .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.88), value: isCustomizing)
         }
-        .frame(width: 353.91, height: 553.8)
     }
 
-    // MARK: - Embedded Interactive LCD Module
+    // MARK: - Upright Unfolded Layout (669 × 951)
 
-    private func lcdModule(width: CGFloat, height: CGFloat) -> some View {
-        Button(action: handleLCDTap) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(white: 0.09))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [.white.opacity(0.20), .black.opacity(0.70)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1.2
-                            )
-                    }
-                    .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
-
-                OneTapeDisplay(
-                    style: appearance.screenStyle,
-                    readout: readout,
-                    lyricsState: lyricsState,
-                    visualization: visualization,
-                    quarterTurns: 0,
-                    lcdMaterial: OneTapeLCDMaterial(appearance: appearance, artworkColor: artworkColor),
-                    windingDirection: windingDirection,
-                    companionInteractionID: companionInteractionID
-                )
-                .frame(width: 264.39, height: 165.63)
-                .scaleEffect(min((width - 14) / 264.39, (height - 14) / 165.63))
-                .frame(width: width - 14, height: height - 14)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-            }
-            .frame(width: width, height: height)
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                pendingCompanionCycleTask?.cancel()
-                pendingCompanionCycleTask = nil
-                guard glassInteractionEnabled else { return }
-                onQuickCustomise(.screen)
-            }
+    private func uprightLayout(in size: CGSize) -> some View {
+        let halfHeight = size.height * 0.5
+        let baseDeck = OneTapeDuoHardwareBaker.deckLogicalSize
+        let deckScale = max(
+            0.52,
+            min((size.width - 52) / baseDeck.width,
+                (halfHeight - 66) / baseDeck.height)
         )
-        .accessibilityIdentifier("tape.lcd")
+        let deckWidth = baseDeck.width * deckScale
+        let deckHeight = baseDeck.height * deckScale
+
+        return ZStack {
+            VStack(spacing: 0) {
+                // Upper half: upper PCB + centered recessed matte-black cassette deck
+                ZStack {
+                    OneTapeDuoCircuitBoardView(
+                        color: appearance.duoBoardColor,
+                        isLower: false,
+                        isPlaying: readout.isPlaying,
+                        lightsEnabled: appearance.duoBoardLights,
+                        blurred: appearance.duoBoardBlur,
+                        reducedMotion: reduceMotion
+                    )
+
+                    recessedDeckWithCassette(
+                        deckWidth: deckWidth,
+                        deckHeight: deckHeight,
+                        withSidePlug: false
+                    )
+                    .offset(y: 6)
+                }
+                .frame(width: size.width, height: halfHeight)
+                .clipped()
+
+                // Lower half: dedicated lower buffer/line-amp PCB + vertical 3-wire harness
+                ZStack {
+                    OneTapeDuoCircuitBoardView(
+                        color: appearance.duoBoardColor,
+                        isLower: true,
+                        isPlaying: readout.isPlaying,
+                        lightsEnabled: appearance.duoBoardLights,
+                        blurred: appearance.duoBoardBlur,
+                        reducedMotion: reduceMotion
+                    )
+
+                    let cableImage = OneTapeDuoHardwareBaker.cablesImage(upright: true)
+                    Image(uiImage: cableImage)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 118, height: 220)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .frame(width: size.width, height: halfHeight)
+                .clipped()
+                .accessibilityIdentifier("duoOpen.lowerBoard")
+            }
+
+            // Brushed metallic fold hinge spanning the center horizontal crease
+            Image(uiImage: OneTapeDuoHardwareBaker.hingeBarImage())
+                .resizable()
+                .frame(width: size.width, height: 36)
+                .position(x: size.width * 0.5, y: halfHeight)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 
-    private func handleLCDTap() {
-        if isCustomizing {
-            onCustomisePartTap(.screen)
-            return
+    // MARK: - Recessed Matte-Black Cassette Deck + Live Horizontal Cassette
+
+    private func recessedDeckWithCassette(
+        deckWidth: CGFloat,
+        deckHeight: CGFloat,
+        withSidePlug: Bool
+    ) -> some View {
+        let baseDeck = OneTapeDuoHardwareBaker.deckLogicalSize
+        let plugRatio: CGFloat = withSidePlug ? (42.0 / baseDeck.width) : 0
+        let plugWidth = deckWidth * plugRatio
+        let deckImage = OneTapeDuoHardwareBaker.deckHousingImage(withSidePlug: withSidePlug)
+
+        // Cassette fills 507/607.5 width and 324/369 height inside the recessed bay.
+        let cassetteHorizontalWidth = deckWidth * (507.0 / baseDeck.width)
+        let cassetteHorizontalHeight = deckHeight * (324.0 / baseDeck.height)
+
+        return ZStack {
+            Image(uiImage: deckImage)
+                .resizable()
+                .frame(width: deckWidth + plugWidth, height: deckHeight)
+                .offset(x: -plugWidth * 0.5)
+                .shadow(color: .black.opacity(0.68), radius: 22, x: 4, y: 12)
+
+            horizontalCassette(width: cassetteHorizontalWidth, height: cassetteHorizontalHeight)
+                .shadow(color: .black.opacity(0.55), radius: 8, x: 2, y: 4)
         }
-        guard appearance.screenStyle.resolvedStyle.isCompanion, readout.hasTrack else {
-            pendingCompanionCycleTask?.cancel()
-            pendingCompanionCycleTask = nil
-            onLCD()
-            return
+        .frame(width: deckWidth, height: deckHeight)
+        .overlay {
+            if isCustomizing {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(
+                        customizingTab == .tape ? Color.white.opacity(0.45) : Color.clear,
+                        lineWidth: 2
+                    )
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        onCustomisePartTap?(.tape)
+                    }
+            }
         }
-        if let pending = pendingCompanionCycleTask {
-            pending.cancel()
-            pendingCompanionCycleTask = nil
-            companionInteractionID &+= 1
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.72)
-            return
-        }
-        pendingCompanionCycleTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(230))
-            guard !Task.isCancelled else { return }
-            pendingCompanionCycleTask = nil
-            onLCD()
-        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("磁带")
+        .accessibilityValue(readout.hasTrack ? "\(readout.title) \(readout.artist)" : "无磁带")
+        .accessibilityIdentifier("duoOpen.tape")
+    }
+
+    private func horizontalCassette(width: CGFloat, height: CGFloat) -> some View {
+        // OneTapeGlassCover renders the exact 353.91×553.8 portrait cassette shell
+        // (aspect 1.5648, matching 507/324 = 1.5648); scale uniformly and rotate -90°
+        // so the cassette lies horizontally inside the recessed deck bay.
+        let scale = min(width / 553.8, height / 353.91)
+        return OneTapeGlassCover(
+            appearance: appearance,
+            cassetteReadout: cassetteReadout,
+            customPrint: customPrint,
+            tiltMonitor: tiltMonitor,
+            progress: 1.0,
+            reelRate: activeReelRate,
+            tapeProgress: tapeProgress,
+            side: isTapeFlipped ? .b : .a
+        )
+        .scaleEffect(scale)
+        .rotationEffect(.degrees(-90))
+        .rotation3DEffect(
+            .degrees(isTapeFlipped ? 180 : 0),
+            axis: (x: 0, y: 1, z: 0),
+            perspective: 0.45
+        )
+        .animation(
+            reduceMotion ? nil : .spring(response: 0.56, dampingFraction: 0.80),
+            value: isTapeFlipped
+        )
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: max(8, width * 0.02), style: .continuous))
     }
 }

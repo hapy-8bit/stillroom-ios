@@ -1,132 +1,93 @@
 import SwiftUI
 
-/// Horizontal machined hardware transport control bar for the unfolded iPhone Duo
-/// deck. Delegates every touch directly to the shared `OneTapeTransportKey` and
-/// authoritative playback state — never duplicates timers or audio state.
+/// Three floating Liquid Glass circular transport buttons for the unfolded
+/// iPhone Duo deck, matching Cassette 1.0.5 `DuoOpenPlayControls` (52×52 circles,
+/// 8pt spacing, previous / play-pause / next).
 struct OneTapeDuoOpenPlayControls: View {
-    let appearance: OneTapeAppearance
-    let readout: OneTapePlaybackReadout
-    var artworkColor: OneTapeTransportMaterial.RGB? = nil
-    let playbackMode: OneTapePlaybackMode
-    let trackChangeMotionRate: Double?
+    let isPlaying: Bool
+    let hasTrack: Bool
+    let isLightBoard: Bool
     let onTransport: (OneTapeTransportAction) -> Void
-    let onBeginWind: (Int) -> Void
-    let onEndWind: (Bool) -> Void
-    let onPlaybackMode: () -> Void
     let onPlayPressBegan: () -> Void
-    let onToggleGlass: () -> Void
 
-    @State private var windingDirection = 0
+    private let buttonDiameter: CGFloat = 52
 
-    private var playKeyEngaged: Bool {
-        readout.isPlaying || readout.isPreparing || trackChangeMotionRate != nil
-    }
-
-    private var isLightBoard: Bool {
-        appearance.duoBoardColor.isLightBoard
+    private var symbolColor: Color {
+        isLightBoard ? Color(white: 0.14) : Color(white: 0.90)
     }
 
     var body: some View {
-        HStack(spacing: 18) {
-            OneTapePlaybackModeKey(
-                mode: playbackMode,
-                appearance: appearance,
-                artworkColor: artworkColor,
-                hitDiameter: 44,
-                quarterTurns: 0,
-                action: onPlaybackMode
-            )
-
-            transportKey(.previous)
-            transportKey(.play)
-            transportKey(.next)
-
-            Button(action: onToggleGlass) {
-                VStack(spacing: 3) {
-                    Image(systemName: appearance.glassOpen ? "rectangle.inset.filled" : "rectangle.dashed")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(appearance.glassOpen ? "合盖" : "开盖")
-                        .font(.system(size: 9, weight: .semibold))
+        Group {
+            if #available(iOS 26.0, *) {
+                GlassEffectContainer(spacing: 8) {
+                    buttonRow
                 }
-                .foregroundStyle(isLightBoard ? Color.black.opacity(0.75) : Color.white.opacity(0.82))
-                .frame(width: 44, height: 44)
-                .background(
-                    Circle().fill(isLightBoard ? Color.black.opacity(0.08) : Color.white.opacity(0.08))
-                )
-                .overlay(
-                    Circle().strokeBorder(isLightBoard ? Color.black.opacity(0.16) : Color.white.opacity(0.14), lineWidth: 0.8)
-                )
+            } else {
+                buttonRow
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(appearance.glassOpen ? "关闭磁带仓门" : "打开磁带仓门")
-            .accessibilityIdentifier("duoOpen.toggleGlass")
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
-        .background {
-            Capsule(style: .continuous)
-                .fill(isLightBoard ? Color(white: 0.90).opacity(0.86) : Color(white: 0.08).opacity(0.86))
-                .overlay {
-                    Capsule(style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    .white.opacity(isLightBoard ? 0.65 : 0.22),
-                                    .black.opacity(isLightBoard ? 0.20 : 0.55)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 1.0
-                        )
-                }
-                .shadow(color: .black.opacity(0.42), radius: 14, y: 6)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("duoOpen.playControls")
     }
 
-    private func transportKey(_ action: OneTapeTransportAction) -> some View {
-        let label: String
-        let identifier: String
-        switch action {
-        case .previous:
-            label = "上一首"
-            identifier = "tape.previous"
-        case .play:
-            label = playKeyEngaged ? "暂停" : "播放"
-            identifier = "tape.play"
-        case .next:
-            label = "下一首"
-            identifier = "tape.next"
-        }
+    private var buttonRow: some View {
+        HStack(spacing: 8) {
+            glassCircleButton(
+                systemName: "backward.end.fill",
+                label: "上一首",
+                identifier: "duoOpen.previous",
+                action: { onTransport(.previous) }
+            )
 
-        return OneTapeTransportKey(
-            supportsHold: action != .play,
-            hitDiameter: 54,
-            action: { onTransport(action) },
-            onPressBegan: {
-                if action == .play, !playKeyEngaged { onPlayPressBegan() }
-            },
-            onHoldBegan: {
-                if readout.hasTrack {
-                    windingDirection = action == .previous ? -1 : 1
-                    onBeginWind(windingDirection)
+            glassCircleButton(
+                systemName: isPlaying ? "pause.fill" : "play.fill",
+                label: isPlaying ? "暂停" : "播放",
+                identifier: "duoOpen.play",
+                action: {
+                    onPlayPressBegan()
+                    onTransport(.play)
                 }
-            },
-            onHoldEnded: {
-                windingDirection = 0
-                onEndWind($0)
-            },
-            appearance: appearance,
-            artworkColor: artworkColor,
-            transportAction: action,
-            isPlayKey: action == .play,
-            illuminated: action == .play && playKeyEngaged,
-            quarterTurns: 0
-        )
-        .frame(width: 54, height: 54)
-        .accessibilityIdentifier(identifier)
-        .accessibilityLabel(label)
+            )
+
+            glassCircleButton(
+                systemName: "forward.end.fill",
+                label: "下一首",
+                identifier: "duoOpen.next",
+                action: { onTransport(.next) }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func glassCircleButton(
+        systemName: String,
+        label: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        let base = Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.78)
+            action()
+        } label: {
+            Image(systemName: systemName)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(symbolColor.opacity(hasTrack ? 0.92 : 0.65))
+                .frame(width: buttonDiameter, height: buttonDiameter)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+
+        if #available(iOS 26.0, *) {
+            base
+                .glassEffect(.regular.interactive(), in: Circle())
+                .accessibilityLabel(label)
+                .accessibilityIdentifier(identifier)
+        } else {
+            base
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.8))
+                .accessibilityLabel(label)
+                .accessibilityIdentifier(identifier)
+        }
     }
 }

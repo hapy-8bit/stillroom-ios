@@ -70,14 +70,14 @@ struct OneTapeLibraryView: View {
 
                 if windowShape.isDuoOpen && duoAppearance.duoLibraryBoard {
                     OneTapeDuoCircuitBoardView(
-                        boardColor: duoAppearance.duoBoardColor,
-                        upright: windowShape.isDuoUpright,
-                        isBook: windowShape.isDuoBook,
-                        blurred: true,
-                        lightsEnabled: false,
+                        color: duoAppearance.duoBoardColor,
+                        isLower: windowShape.isDuoUpright,
                         isPlaying: false,
-                        libraryDimmed: true
+                        lightsEnabled: false,
+                        blurred: true,
+                        reducedMotion: true
                     )
+                    .opacity(0.45)
                     .ignoresSafeArea(.container)
                 }
 

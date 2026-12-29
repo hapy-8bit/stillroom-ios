@@ -6,7 +6,9 @@ extension OneTapeRoot {
     }
 
     var activePlayerHasLCD: Bool {
-        duoShape.isDuoOpen || duoShape.playerForm.hasLCD
+        // Only classic portrait iPhone has an LCD screen; neither Duo cover nor
+        // unfolded Duo Open includes an LCD window (matching Cassette 1.0.5).
+        duoShape.display == .phone
     }
 
     var duoOpenPlayer: some View {
@@ -14,11 +16,8 @@ extension OneTapeRoot {
             appearance: store.appearance,
             windowShape: duoShape,
             readout: readout,
-            lyricsState: music.lyricsService.state,
             cassetteReadout: cassetteReadout,
             customPrint: resolvedCustomPrint,
-            artworkColor: bodyArtworkColor,
-            visualization: music.player.visualization,
             tiltMonitor: tiltMonitor,
             tapeProgress: OneTapeTapeGeometry.progress(
                 queueIDs: music.player.queue.ids,
@@ -26,34 +25,13 @@ extension OneTapeRoot {
                 currentID: music.player.currentTrack?.id,
                 position: music.player.position
             ),
-            trackChangeMotionRate: music.player.tapeTrackMotionRate,
-            playbackMode: music.player.playbackMode,
-            glassInteractionEnabled: !opening.isVisible
-                && !store.presentation.customizationVisible
-                && store.panel == nil
-                && !duoBoardMenuVisible,
-            onGlass: {
+            trackChangeMotionRate: music.player.tapeTrackMotionRate ?? 0,
+            onTapFace: {
                 if store.presentation.customizationVisible {
                     withAnimation(menuAnimation) { store.toggleMenu() }
                 } else {
                     store.toggleMenu()
                 }
-            },
-            onLCD: {
-                if readout.hasTrack { store.cycleScreen() }
-                else { store.present(.studio) }
-            },
-            onTransport: transport,
-            onSetGlassOpen: store.setGlassOpen,
-            onBeginWind: music.beginWindingForTape,
-            onEndWind: { music.endWindingForTape(resume: $0) },
-            onPlaybackMode: music.cyclePlaybackModeForTape,
-            onPlayPressBegan: music.player.warmForUpcomingPlay,
-            onQuickCustomise: { tab in
-                isTapeFlipped = false
-                duoBoardMenuVisible = false
-                UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.75)
-                withAnimation(menuAnimation) { store.openCustomization(tab: tab) }
             },
             isTapeFlipped: store.appearance.tapeStyle.supports3DFlip && isTapeFlipped,
             customizingTab: (!opening.isVisible && store.presentation.customizationVisible)
@@ -64,6 +42,25 @@ extension OneTapeRoot {
                 }
             }
         )
+    }
+
+    @ViewBuilder
+    var duoOpenFloatingPlayControls: some View {
+        if duoShape.isDuoOpen,
+           !opening.isVisible,
+           store.presentation.destination == .player,
+           !store.presentation.customizationVisible,
+           !duoBoardMenuVisible,
+           store.panel == nil {
+            OneTapeDuoOpenPlayControls(
+                isPlaying: readout.isPlaying,
+                hasTrack: readout.hasTrack,
+                isLightBoard: store.appearance.duoBoardColor.isLightBoard,
+                onTransport: transport,
+                onPlayPressBegan: music.player.warmForUpcomingPlay
+            )
+            .transition(.opacity.combined(with: .scale(scale: 0.94)))
+        }
     }
 
     @ViewBuilder

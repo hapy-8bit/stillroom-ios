@@ -201,11 +201,7 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
                 appearance: appearance,
                 windowShape: shape,
                 readout: readout,
-                glassInteractionEnabled: true,
-                onGlass: {},
-                onLCD: {},
-                onTransport: { _ in },
-                onSetGlassOpen: { _ in }
+                onTapFace: {}
             )
             .frame(width: shape.size.width, height: shape.size.height)
 

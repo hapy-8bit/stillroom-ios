@@ -101,7 +101,7 @@ struct OneTapeNavigation: View {
                 .opacity(isVisible ? 1 : 0)
                 .animation(actionRevealAnimation, value: isVisible)
         }
-        .frame(maxWidth: isDuoOpen ? 520 : .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .animation(selectionAnimation, value: showsMetadata)
         .animation(selectionAnimation, value: activeTab)
     }

@@ -193,9 +193,14 @@ struct OneTapeRoot: View {
                 // glides purely on GPU transforms without tearing down Liquid Glass
                 // or re-rendering the miniature cassette artwork on main thread.
                 if !opening.isVisible {
-                    navigation
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 4)
+                    ZStack {
+                        navigation
+                            .padding(.horizontal, duoShape.isDuoOpen ? 24 : 16)
+                            .padding(.bottom, duoShape.isDuoOpen ? 10 : 4)
+
+                        duoOpenFloatingPlayControls
+                            .padding(.bottom, 16)
+                    }
                 }
             }
             .overlay(alignment: .topTrailing) {
