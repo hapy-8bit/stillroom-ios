@@ -94,7 +94,8 @@ struct OneTapeOpeningScene: View {
                     .allowsHitTesting(false)
                 }
 
-                // Top-right Skip control (respects Dynamic Island / top safe inset).
+                // Top-right Skip control (clears Dynamic Island and iPhone Duo cover camera cutout).
+                let duoFrontCutoutClearance = OneTapeDuoPolicy.matchesCoverScreenFingerprint(CGSize(width: width, height: height))
                 HStack {
                     Spacer()
                     Button("跳过", action: onSkip)
@@ -105,8 +106,8 @@ struct OneTapeOpeningScene: View {
                         .background(.black.opacity(0.36), in: Capsule())
                         .accessibilityIdentifier("opening.skip")
                 }
-                .padding(.horizontal, max(22, safeAreaInsets.trailing + 18))
-                .padding(.top, max(54, safeAreaInsets.top + 8))
+                .padding(.horizontal, duoFrontCutoutClearance ? 76 : max(22, safeAreaInsets.trailing + 18))
+                .padding(.top, duoFrontCutoutClearance ? 28 : max(54, safeAreaInsets.top + 8))
                 .opacity(opening.sleeveOpacity)
             }
             .frame(width: width, height: height, alignment: .topLeading)

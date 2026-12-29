@@ -8,14 +8,30 @@ struct OneTapePlayerTopControls: View {
     let supportsFlip: Bool
     let hasTrack: Bool
     let reducedMotion: Bool
+    var showsBoardMenu: Bool = false
     let onLyrics: () -> Void
     let onFlipTape: () -> Void
+    var onBoardMenu: () -> Void = {}
     let onSettings: () -> Void
 
     private let accent = Color(red: 0.95, green: 0.50, blue: 0.20)
 
     var body: some View {
         HStack(spacing: 10) {
+            if showsBoardMenu {
+                Button(action: onBoardMenu) {
+                    Image(systemName: "cpu")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .frame(width: 50, height: 50)
+                        .modifier(OneTapeGlassSurface(shape: Circle()))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(OneTapeDockPressStyle())
+                .accessibilityLabel("展开电路板外观")
+                .accessibilityIdentifier("nav.duoBoard")
+            }
+
             if hasTrack {
                 Button(action: onLyrics) {
                     Image(systemName: "text.quote")

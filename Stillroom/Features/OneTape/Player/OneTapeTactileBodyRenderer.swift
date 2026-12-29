@@ -14,34 +14,35 @@ enum OneTapeTactileBodyRenderer {
     @ViewBuilder
     static func view(
         for material: OneTapeBodyMaterial,
-        tilt: CGSize
+        tilt: CGSize,
+        canvasSize: CGSize = CGSize(width: 393, height: 852)
     ) -> some View {
         switch material {
         case .camoStealth:
-            OneTapeMetalBodyView(program: .stealthCamo, tilt: tilt)
-                .frame(width: 393, height: 852)
+            OneTapeMetalBodyView(program: .stealthCamo, tilt: tilt, designSize: canvasSize)
+                .frame(width: canvasSize.width, height: canvasSize.height)
         case .camoDigital:
-            OneTapeMetalBodyView(program: .digitalCamo, tilt: tilt)
-                .frame(width: 393, height: 852)
+            OneTapeMetalBodyView(program: .digitalCamo, tilt: tilt, designSize: canvasSize)
+                .frame(width: canvasSize.width, height: canvasSize.height)
         case .greyTracks:
             let baseTex = greyTracksBaseTexture()
-            OneTapeMetalBodyView(program: .directionalRelief, tilt: tilt, grain: 0.018, texture0: baseTex)
-                .frame(width: 393, height: 852)
+            OneTapeMetalBodyView(program: .directionalRelief, tilt: tilt, grain: 0.018, designSize: canvasSize, texture0: baseTex)
+                .frame(width: canvasSize.width, height: canvasSize.height)
         case .cleanPlates:
             let baseTex = OneTapeCleanPlatesBaker.baseTexture()
-            OneTapeMetalBodyView(program: .directionalRelief, tilt: tilt, grain: 0.014, texture0: baseTex)
-                .frame(width: 393, height: 852)
+            OneTapeMetalBodyView(program: .directionalRelief, tilt: tilt, grain: 0.014, designSize: canvasSize, texture0: baseTex)
+                .frame(width: canvasSize.width, height: canvasSize.height)
         case .linen:
             let baseTex = OneTapeCraftedTextureBakers.linenBaseTexture()
-            OneTapeMetalBodyView(program: .directionalRelief, tilt: tilt, grain: 0.022, texture0: baseTex)
-                .frame(width: 393, height: 852)
+            OneTapeMetalBodyView(program: .directionalRelief, tilt: tilt, grain: 0.022, designSize: canvasSize, texture0: baseTex)
+                .frame(width: canvasSize.width, height: canvasSize.height)
         case .stickerBomb:
             let baseTex = OneTapeCraftedTextureBakers.stickerBombBaseTexture()
-            OneTapeMetalBodyView(program: .directionalRelief, tilt: tilt, grain: 0.014, texture0: baseTex)
-                .frame(width: 393, height: 852)
+            OneTapeMetalBodyView(program: .directionalRelief, tilt: tilt, grain: 0.014, designSize: canvasSize, texture0: baseTex)
+                .frame(width: canvasSize.width, height: canvasSize.height)
         default:
             material.palette().shell.materialColor
-                .frame(width: 393, height: 852)
+                .frame(width: canvasSize.width, height: canvasSize.height)
         }
     }
 

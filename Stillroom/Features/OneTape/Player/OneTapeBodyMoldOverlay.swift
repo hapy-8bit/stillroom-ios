@@ -8,29 +8,37 @@ struct OneTapeBodyMoldOverlay: View {
     let isDarkShell: Bool
     var tilt: CGSize = OneTapeTiltMonitor.restingTilt
     var showsEdgeMicroSpec: Bool = true
+    var form: OneTapePlayerForm = .phone
 
-    private let canvasRect = CGRect(x: 0, y: 0, width: 393, height: 852)
-    private let pocketFrame = OneTapeCassettePocketMask.openingFrame
-    private let lcdFrame = CGRect(x: 100.33, y: 651.12, width: 264.39, height: 165.63)
+    private var canvasRect: CGRect { CGRect(origin: .zero, size: form.canvas) }
+    private var pocketFrame: CGRect { form.pocketFrame }
+    private var lcdFrame: CGRect? { form.lcdFrame }
 
     var body: some View {
         Canvas { context, size in
-            context.scaleBy(x: size.width / 393, y: size.height / 852)
+            context.scaleBy(x: size.width / form.canvas.width, y: size.height / form.canvas.height)
             drawOuterHousingBevel(in: &context)
             drawCassettePocketBevel(in: &context)
-            drawLCDViewportBevel(in: &context)
+            if let lcdFrame {
+                drawLCDViewportBevel(lcdFrame, in: &context)
+            }
+            if let track = form.verticalControlTrackFrame {
+                drawRightControlTrack(track, in: &context)
+            }
             drawKeyWells(in: &context)
         }
-        .frame(width: 393, height: 852)
+        .frame(width: form.canvas.width, height: form.canvas.height)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
     private func drawOuterHousingBevel(in context: inout GraphicsContext) {
+        let w = form.canvas.width
+        let h = form.canvas.height
         let lightX = 0.25 + Double(tilt.width) * 0.28
         let lightY = 0.12 + Double(tilt.height) * 0.20
-        let start = CGPoint(x: 393 * lightX, y: 852 * lightY)
-        let end = CGPoint(x: 393 * (1 - lightX), y: 852 * (1 - lightY))
+        let start = CGPoint(x: w * lightX, y: h * lightY)
+        let end = CGPoint(x: w * (1 - lightX), y: h * (1 - lightY))
 
         // Subtle curved shell falloff near the vertical perimeter (suggests real rounded housing depth).
         context.fill(
@@ -43,13 +51,26 @@ struct OneTapeBodyMoldOverlay: View {
                     .init(color: .black.opacity(isDarkShell ? 0.30 : 0.14), location: 1.0)
                 ]),
                 startPoint: .zero,
-                endPoint: CGPoint(x: 393, y: 0)
+                endPoint: CGPoint(x: w, y: 0)
             )
         )
 
-        // Outer machined rim highlight + inner return groove.
-        let outerRim = Path(roundedRect: canvasRect.insetBy(dx: 1.3, dy: 1.3), cornerRadius: 57.7)
-        let innerChamfer = Path(roundedRect: canvasRect.insetBy(dx: 3.6, dy: 3.6), cornerRadius: 55.4)
+        // Outer machined rim highlight + inner return groove respecting asymmetric Duo corners.
+        let r = form.cornerRadii
+        let outerRim = UnevenRoundedRectangle(
+            topLeadingRadius: max(2, r.topLeading - 1.3),
+            bottomLeadingRadius: max(2, r.bottomLeading - 1.3),
+            bottomTrailingRadius: max(2, r.bottomTrailing - 1.3),
+            topTrailingRadius: max(2, r.topTrailing - 1.3),
+            style: .continuous
+        ).path(in: canvasRect.insetBy(dx: 1.3, dy: 1.3))
+        let innerChamfer = UnevenRoundedRectangle(
+            topLeadingRadius: max(1, r.topLeading - 3.6),
+            bottomLeadingRadius: max(1, r.bottomLeading - 3.6),
+            bottomTrailingRadius: max(1, r.bottomTrailing - 3.6),
+            topTrailingRadius: max(1, r.topTrailing - 3.6),
+            style: .continuous
+        ).path(in: canvasRect.insetBy(dx: 3.6, dy: 3.6))
         let highlightAlpha = isDarkShell ? 0.28 : 0.62
         let shadowAlpha = isDarkShell ? 0.58 : 0.26
 
@@ -75,8 +96,8 @@ struct OneTapeBodyMoldOverlay: View {
                     .black.opacity(isDarkShell ? 0.22 : 0.10),
                     .white.opacity(isDarkShell ? 0.08 : 0.28)
                 ]),
-                startPoint: CGPoint(x: 393, y: 0),
-                endPoint: CGPoint(x: 0, y: 852)
+                startPoint: CGPoint(x: w, y: 0),
+                endPoint: CGPoint(x: 0, y: h)
             ),
             lineWidth: 0.7
         )
@@ -110,7 +131,7 @@ struct OneTapeBodyMoldOverlay: View {
         )
     }
 
-    private func drawLCDViewportBevel(in context: inout GraphicsContext) {
+    private func drawLCDViewportBevel(_ lcdFrame: CGRect, in context: inout GraphicsContext) {
         let bezelOuter = lcdFrame.insetBy(dx: -4.2, dy: -4.2)
         let bezelInner = lcdFrame.insetBy(dx: -1.1, dy: -1.1)
 
@@ -137,19 +158,37 @@ struct OneTapeBodyMoldOverlay: View {
         )
     }
 
+    private func drawRightControlTrack(_ track: CGRect, in context: inout GraphicsContext) {
+        // Subtle machined vertical channel framing the Duo cover screen's right-edge control.
+        let slot = Path(roundedRect: track, cornerRadius: track.width / 2)
+        context.fill(slot, with: .color(.black.opacity(isDarkShell ? 0.34 : 0.16)))
+        context.stroke(
+            slot,
+            with: .linearGradient(
+                Gradient(colors: [
+                    .black.opacity(isDarkShell ? 0.65 : 0.35),
+                    .white.opacity(isDarkShell ? 0.18 : 0.50)
+                ]),
+                startPoint: CGPoint(x: track.minX, y: track.minY),
+                endPoint: CGPoint(x: track.maxX, y: track.maxY)
+            ),
+            lineWidth: 1.4
+        )
+    }
+
     private func drawKeyWells(in context: inout GraphicsContext) {
         // Three circular transport button wells (Prev / Play / Next).
-        for y in OneTapeTransportGeometry.centersY {
+        for y in form.transportCentersY {
             drawCircularWell(
                 in: &context,
-                center: CGPoint(x: OneTapeTransportGeometry.centerX, y: y),
+                center: CGPoint(x: form.transportCenterX, y: y),
                 diameter: OneTapeTransportGeometry.visualDiameter + 4.4
             )
         }
-        // Top-left circular playback mode button well.
+        // Circular playback mode button well.
         drawCircularWell(
             in: &context,
-            center: CGPoint(x: OneTapeTransportGeometry.centerX, y: 34),
+            center: form.modeKeyCenter,
             diameter: OneTapePlaybackModeKey.visualDiameter + 4.0
         )
     }

@@ -17,23 +17,25 @@ enum OneTapeFoilAndOpticBodyRenderer {
         for material: OneTapeBodyMaterial,
         tilt: CGSize,
         energy: Double,
-        animatePulse: Bool
+        animatePulse: Bool,
+        canvasSize: CGSize = CGSize(width: 393, height: 852)
     ) -> some View {
         switch material {
         case .holoFoil:
-            OneTapeMetalBodyView(program: .holoFoil, tilt: tilt)
-                .frame(width: 393, height: 852)
+            OneTapeMetalBodyView(program: .holoFoil, tilt: tilt, designSize: canvasSize)
+                .frame(width: canvasSize.width, height: canvasSize.height)
         case .silverFoil:
-            OneTapeMetalBodyView(program: .silverFoil, tilt: tilt)
-                .frame(width: 393, height: 852)
+            OneTapeMetalBodyView(program: .silverFoil, tilt: tilt, designSize: canvasSize)
+                .frame(width: canvasSize.width, height: canvasSize.height)
         case .disco:
             OneTapeMetalBodyView(
                 program: .disco,
                 tilt: tilt,
                 energy: energy,
-                animatePulse: animatePulse
+                animatePulse: animatePulse,
+                designSize: canvasSize
             )
-            .frame(width: 393, height: 852)
+            .frame(width: canvasSize.width, height: canvasSize.height)
         case .circuitGlow:
             let smd = circuitSMDTexture()
             let trace = circuitTraceTexture()
@@ -42,10 +44,11 @@ enum OneTapeFoilAndOpticBodyRenderer {
                 tilt: tilt,
                 energy: energy,
                 animatePulse: animatePulse,
+                designSize: canvasSize,
                 texture0: smd,
                 texture1: trace
             )
-            .frame(width: 393, height: 852)
+            .frame(width: canvasSize.width, height: canvasSize.height)
         case .seeThrough:
             let internals = OneTapeSeeThroughBaker.internalsTexture()
             OneTapeMetalBodyView(
@@ -53,28 +56,29 @@ enum OneTapeFoilAndOpticBodyRenderer {
                 tilt: tilt,
                 energy: energy,
                 animatePulse: animatePulse,
+                designSize: canvasSize,
                 texture0: internals
             )
-            .frame(width: 393, height: 852)
+            .frame(width: canvasSize.width, height: canvasSize.height)
         case .copper:
             OneTapeMetalBodyView(
-                program: .copper, tilt: tilt, energy: energy, animatePulse: animatePulse
-            ).frame(width: 393, height: 852)
+                program: .copper, tilt: tilt, energy: energy, animatePulse: animatePulse, designSize: canvasSize
+            ).frame(width: canvasSize.width, height: canvasSize.height)
         case .copperDark:
             OneTapeMetalBodyView(
-                program: .copperDark, tilt: tilt, energy: energy, animatePulse: animatePulse
-            ).frame(width: 393, height: 852)
+                program: .copperDark, tilt: tilt, energy: energy, animatePulse: animatePulse, designSize: canvasSize
+            ).frame(width: canvasSize.width, height: canvasSize.height)
         case .darkGlow:
             OneTapeMetalBodyView(
-                program: .darkGlow, tilt: tilt, energy: energy, animatePulse: animatePulse
-            ).frame(width: 393, height: 852)
+                program: .darkGlow, tilt: tilt, energy: energy, animatePulse: animatePulse, designSize: canvasSize
+            ).frame(width: canvasSize.width, height: canvasSize.height)
         case .mintGlow:
             OneTapeMetalBodyView(
-                program: .mintGlow, tilt: tilt, energy: energy, animatePulse: animatePulse
-            ).frame(width: 393, height: 852)
+                program: .mintGlow, tilt: tilt, energy: energy, animatePulse: animatePulse, designSize: canvasSize
+            ).frame(width: canvasSize.width, height: canvasSize.height)
         default:
             material.palette().shell.materialColor
-                .frame(width: 393, height: 852)
+                .frame(width: canvasSize.width, height: canvasSize.height)
         }
     }
 

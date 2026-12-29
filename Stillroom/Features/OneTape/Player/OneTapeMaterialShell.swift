@@ -10,16 +10,18 @@ struct OneTapeMaterialShell: View {
     var tilt: CGSize = OneTapeTiltMonitor.restingTilt
     var energy: Double = 0
     var animatePulse: Bool = false
+    var form: OneTapePlayerForm = .phone
 
     var body: some View {
         ZStack {
             surfaceLayer
             OneTapeBodyMoldOverlay(
                 isDarkShell: material.isDarkShell,
-                tilt: tilt
+                tilt: tilt,
+                form: form
             )
         }
-        .frame(width: 393, height: 852)
+        .frame(width: form.canvas.width, height: form.canvas.height)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -33,16 +35,18 @@ struct OneTapeMaterialShell: View {
                 for: material,
                 tilt: tilt,
                 energy: energy,
-                animatePulse: animatePulse
+                animatePulse: animatePulse,
+                canvasSize: form.canvas
             )
         case .greyTracks, .cleanPlates, .camoStealth, .camoDigital, .linen, .stickerBomb:
             OneTapeTactileBodyRenderer.view(
                 for: material,
-                tilt: tilt
+                tilt: tilt,
+                canvasSize: form.canvas
             )
         case .frostedGlass, .smokedGlass, .brushedAluminum, .darkTitanium:
             material.palette(color: color).shell.materialColor
-                .frame(width: 393, height: 852)
+                .frame(width: form.canvas.width, height: form.canvas.height)
         }
     }
 }

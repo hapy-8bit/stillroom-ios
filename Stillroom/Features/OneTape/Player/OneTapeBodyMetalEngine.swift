@@ -286,6 +286,7 @@ struct OneTapeMetalBodyView: UIViewRepresentable {
     var energy: Double = 0
     var animatePulse: Bool = false
     var grain: Double = 0.018
+    var designSize: CGSize = CGSize(width: 393, height: 852)
     var texture0: MTLTexture? = nil
     var texture1: MTLTexture? = nil
 
@@ -303,6 +304,7 @@ struct OneTapeMetalBodyView: UIViewRepresentable {
             energy: energy,
             animatePulse: animatePulse,
             grain: grain,
+            designSize: designSize,
             texture0: texture0,
             texture1: texture1
         )
@@ -321,6 +323,7 @@ final class MetalBodyHostView: UIView {
     private var lastTilt: CGSize = .zero
     private var lastEnergy: Double = 0
     private var lastGrain: Double = 0.018
+    private var lastDesignSize: CGSize = CGSize(width: 393, height: 852)
     private var lastTexture0: MTLTexture?
     private var lastTexture1: MTLTexture?
     private var animatePulse = false
@@ -400,6 +403,7 @@ final class MetalBodyHostView: UIView {
         energy: Double,
         animatePulse: Bool,
         grain: Double,
+        designSize: CGSize = CGSize(width: 393, height: 852),
         texture0: MTLTexture?,
         texture1: MTLTexture?
     ) {
@@ -407,6 +411,8 @@ final class MetalBodyHostView: UIView {
             || texture0 !== lastTexture0
             || texture1 !== lastTexture1
             || abs(grain - lastGrain) > 0.0001
+            || abs(designSize.width - lastDesignSize.width) > 0.5
+            || abs(designSize.height - lastDesignSize.height) > 0.5
         let tiltChanged = abs(tilt.width - lastTilt.width) > 0.0005
             || abs(tilt.height - lastTilt.height) > 0.0005
         let energyChanged = abs(energy - lastEnergy) > 0.004
@@ -416,6 +422,7 @@ final class MetalBodyHostView: UIView {
         self.lastTilt = tilt
         self.lastEnergy = energy
         self.lastGrain = grain
+        self.lastDesignSize = designSize
         self.lastTexture0 = texture0
         self.lastTexture1 = texture1
         self.animatePulse = animatePulse
@@ -470,7 +477,7 @@ final class MetalBodyHostView: UIView {
             metalLayer.drawableSize = target
         }
         let uniforms = OneTapeBodyUniforms(
-            designSize: SIMD2(393, 852),
+            designSize: SIMD2(Float(lastDesignSize.width), Float(lastDesignSize.height)),
             uvOffset: .zero,
             uvScale: SIMD2(1, 1),
             tilt: SIMD2(Float(lastTilt.width), Float(lastTilt.height)),

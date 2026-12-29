@@ -22,6 +22,11 @@ struct OneTapeAppearance: Codable, Equatable, Sendable {
     // Custom decoding below keeps all earlier preference records readable.
     var tapeFoilStyle: TapeFoilStyle? = nil
     var trackListEnabled = false
+    // Optional / default-backed unfolded iPhone Duo PCB deck preferences.
+    var duoBoardColor: OneTapeDuoBoardColor = .original
+    var duoBoardBlur = false
+    var duoBoardLights = true
+    var duoLibraryBoard = true
 
     init() {}
 
@@ -48,6 +53,10 @@ struct OneTapeAppearance: Codable, Equatable, Sendable {
         customArtworkID = try container.decodeIfPresent(UUID.self, forKey: .customArtworkID)
         tapeFoilStyle = try container.decodeIfPresent(TapeFoilStyle.self, forKey: .tapeFoilStyle)
         trackListEnabled = try container.decodeIfPresent(Bool.self, forKey: .trackListEnabled) ?? false
+        duoBoardColor = try container.decodeIfPresent(OneTapeDuoBoardColor.self, forKey: .duoBoardColor) ?? .original
+        duoBoardBlur = try container.decodeIfPresent(Bool.self, forKey: .duoBoardBlur) ?? false
+        duoBoardLights = try container.decodeIfPresent(Bool.self, forKey: .duoBoardLights) ?? true
+        duoLibraryBoard = try container.decodeIfPresent(Bool.self, forKey: .duoLibraryBoard) ?? true
         if doodleStyle != .none && !OneTapeDoodleCatalog.supports(doodleStyle, on: tapeStyle) {
             doodleStyle = .none
             if customDrawingID == nil && customArtworkID == nil && !trackListEnabled && printStyle == .blank {
@@ -176,6 +185,7 @@ struct OneTapeAppearance: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case tapeStyle, printStyle, bodyStyle, screenStyle, doodleStyle, bodyColor, bodyMaterial, reelColor, reelStyle, reelFinish, customDrawingID, customArtworkID
         case tapeFoilStyle, trackListEnabled
+        case duoBoardColor, duoBoardBlur, duoBoardLights, duoLibraryBoard
         case glassOpen = "glassEnabled"
     }
 

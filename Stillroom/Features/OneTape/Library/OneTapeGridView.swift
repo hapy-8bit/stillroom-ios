@@ -15,9 +15,8 @@ struct OneTapeGridView: View {
     var onBrowse: (OneTapeLibraryBrowseEvent) -> Void = { _ in }
     var isReloadReady = true
     var isActive = true
+    var columnsPerRow = 3
     @State private var isBrowsing = false
-
-    private let columnsPerRow = 3
 
     var body: some View {
         GeometryReader { viewport in

@@ -21,6 +21,8 @@ struct OneTapeLibraryView: View {
     var onDownloadOffline: (MusicCollection) -> Void = { _ in }
     var onCancelOffline: () -> Void = {}
     var onRemoveOffline: (MusicCollection) -> Void = { _ in }
+    var windowShape: OneTapeDuoWindowShape = OneTapeDuoWindowShape()
+    var duoAppearance: OneTapeAppearance = OneTapeAppearance()
     let onSettings: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -65,6 +67,19 @@ struct OneTapeLibraryView: View {
                     endPoint: .bottom
                 )
                 .ignoresSafeArea(.container)
+
+                if windowShape.isDuoOpen && duoAppearance.duoLibraryBoard {
+                    OneTapeDuoCircuitBoardView(
+                        boardColor: duoAppearance.duoBoardColor,
+                        upright: windowShape.isDuoUpright,
+                        isBook: windowShape.isDuoBook,
+                        blurred: true,
+                        lightsEnabled: false,
+                        isPlaying: false,
+                        libraryDimmed: true
+                    )
+                    .ignoresSafeArea(.container)
+                }
 
                 RadialGradient(
                     colors: [focalCrateAtmosphere.opacity(0.82), .clear],
@@ -112,7 +127,8 @@ struct OneTapeLibraryView: View {
                 }
 
                 if selection == nil {
-                    header(width: geometry.size.width)
+                    header(width: windowShape.isDuoOpen ? min(geometry.size.width, 700) : geometry.size.width)
+                        .frame(maxWidth: windowShape.isDuoOpen ? 700 : .infinity)
                         .padding(.horizontal, 16)
                         .padding(.top, 3)
                         .offset(y: entranceStage == .controls ? 0 : -geometry.safeAreaInsets.top - 68)
@@ -228,7 +244,8 @@ struct OneTapeLibraryView: View {
                 scrollID: $gridScrollID,
                 onSelect: openCollection, onLoadArtwork: onLoadArtwork,
                 onBrowse: onBrowse, isReloadReady: reloadStage == .ready,
-                isActive: isActive && selection == nil && !isLayoutReloading
+                isActive: isActive && selection == nil && !isLayoutReloading,
+                columnsPerRow: windowShape.libraryGridColumns
             )
         }
     }

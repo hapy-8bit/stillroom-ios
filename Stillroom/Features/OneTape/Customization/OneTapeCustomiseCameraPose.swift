@@ -19,18 +19,18 @@ struct OneTapeCustomiseCameraPose: Equatable, Sendable {
     static func resolve(
         for tab: OneTapeCustomizationTab?,
         windowSize: CGSize,
-        safeTop: CGFloat
+        safeTop: CGFloat,
+        form: OneTapePlayerForm = .phone
     ) -> Self {
         guard let tab else { return .resting }
-        let canvasW: CGFloat = 393
-        let canvasH: CGFloat = 852
+        let canvasW: CGFloat = form.canvas.width
+        let canvasH: CGFloat = form.canvas.height
         let baseScale = max(0.01, min(windowSize.width / canvasW, windowSize.height / canvasH))
         let stageHeight = windowSize.height * stageHeightFraction
-        let topClearance = max(safeTop, 52)
-        let usableStageH = max(160, stageHeight - topClearance)
+        let topClearance = max(safeTop, 40)
+        let usableStageH = max(140, stageHeight - topClearance)
 
-        // Target focus point in 393×852 design coordinates, relative zoom, and
-        // vertical placement inside the upper studio stage.
+        let pocket = form.pocketFrame
         let focus: CGPoint
         let zoom: CGFloat
         let targetY: CGFloat
@@ -38,40 +38,47 @@ struct OneTapeCustomiseCameraPose: Equatable, Sendable {
 
         switch tab {
         case .tape:
-            focus = CGPoint(x: 196.5, y: 345.0)
-            let fitZoom = (usableStageH - 18) / (553.8 * baseScale)
-            zoom = min(0.86, max(0.68, fitZoom))
+            focus = CGPoint(x: pocket.midX, y: pocket.midY)
+            let fitZoom = (usableStageH - 18) / (pocket.height * baseScale)
+            zoom = min(0.86, max(0.62, fitZoom))
             targetY = topClearance + usableStageH * 0.49
             feather = true
 
         case .print:
-            focus = CGPoint(x: 196.5, y: 345.0)
-            zoom = 1.03
+            focus = CGPoint(x: pocket.midX, y: pocket.midY)
+            zoom = form.isDuoFront ? 0.92 : 1.03
             targetY = stageHeight * 0.49
             feather = true
 
         case .reel:
-            // Midpoint of canonical portrait supply (212.3, 229.1) & takeup (212.3, 461.3).
-            focus = CGPoint(x: 212.3, y: 345.2)
-            zoom = 1.24
+            focus = CGPoint(
+                x: (form.supplyHub.x + form.takeupHub.x) * 0.5,
+                y: (form.supplyHub.y + form.takeupHub.y) * 0.5
+            )
+            zoom = form.isDuoFront ? 1.12 : 1.24
             targetY = stageHeight * 0.49
             feather = true
 
         case .body:
-            focus = CGPoint(x: 196.5, y: 426.0)
+            focus = CGPoint(x: canvasW / 2, y: canvasH / 2)
             let fitZoom = (usableStageH - 22) / (canvasH * baseScale)
-            zoom = min(0.62, max(0.46, fitZoom))
+            zoom = min(0.66, max(0.46, fitZoom))
             targetY = topClearance + usableStageH * 0.50
             feather = false
 
         case .screen:
-            // LCD frame is x: 100.33...364.72 (mid 232.5), y: 651.12...816.75 (mid 733.9).
-            // Slightly left-biased focus keeps the chassis bleeding smoothly off both
-            // horizontal edges so no abrupt vertical bezel slice appears while zoomed.
-            focus = CGPoint(x: 220.0, y: 720.0)
-            zoom = 1.24
-            targetY = topClearance + usableStageH * 0.58
-            feather = true
+            if let lcd = form.lcdFrame {
+                focus = CGPoint(x: lcd.midX - 12.5, y: lcd.midY - 13.9)
+                zoom = 1.24
+                targetY = topClearance + usableStageH * 0.58
+                feather = true
+            } else {
+                focus = CGPoint(x: canvasW / 2, y: canvasH / 2)
+                let fitZoom = (usableStageH - 22) / (canvasH * baseScale)
+                zoom = min(0.66, max(0.46, fitZoom))
+                targetY = topClearance + usableStageH * 0.50
+                feather = false
+            }
         }
 
         let totalScale = baseScale * zoom
@@ -81,39 +88,45 @@ struct OneTapeCustomiseCameraPose: Equatable, Sendable {
     }
 }
 
-/// Interactive hardware part overlay rendered directly inside the `393×852`
-/// player canvas during touch-to-customise mode so tap targets stay pixel-locked
-/// across every camera zoom and pan pose.
+/// Interactive hardware part overlay rendered directly inside the active
+/// player canvas (`393×852` or `466×678` on Duo cover screen) during
+/// touch-to-customise mode so tap targets stay pixel-locked across camera poses.
 struct OneTapeCanvasCustomiseHotspots: View {
     let activeTab: OneTapeCustomizationTab
     let reducedMotion: Bool
+    var form: OneTapePlayerForm = .phone
     let onSelectTab: (OneTapeCustomizationTab) -> Void
 
     @State private var pulseTab: OneTapeCustomizationTab?
     @State private var pulseTask: Task<Void, Never>?
 
     private let accent = Color(red: 0.96, green: 0.54, blue: 0.22)
-    private let cassetteRect = OneTapeCassettePocketMask.openingFrame
-    private let lcdRect = CGRect(x: 100.33, y: 651.12, width: 264.39, height: 165.63)
-    private let supplyCenter = CGPoint(
-        x: OneTapeCassetteStandard.portraitSupplyCenter.x + 8.33,
-        y: OneTapeCassetteStandard.portraitSupplyCenter.y + 57.33
-    )
-    private let takeupCenter = CGPoint(
-        x: OneTapeCassetteStandard.portraitTakeupCenter.x + 8.33,
-        y: OneTapeCassetteStandard.portraitTakeupCenter.y + 57.33
-    )
+    private var cassetteRect: CGRect { form.pocketFrame }
+    private var lcdRect: CGRect? { form.lcdFrame }
+    private var supplyCenter: CGPoint { form.supplyHub }
+    private var takeupCenter: CGPoint { form.takeupHub }
+
+    private var chassisShape: UnevenRoundedRectangle {
+        let r = form.cornerRadii
+        return UnevenRoundedRectangle(
+            topLeadingRadius: r.topLeading,
+            bottomLeadingRadius: r.bottomLeading,
+            bottomTrailingRadius: r.bottomTrailing,
+            topTrailingRadius: r.topTrailing,
+            style: .continuous
+        )
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             // 1. Outer chassis -> Body tab
             Color.clear
-                .frame(width: 393, height: 852)
+                .frame(width: form.canvas.width, height: form.canvas.height)
                 .contentShape(Rectangle())
                 .onTapGesture { trigger(.body) }
                 .overlay {
                     if pulseTab == .body {
-                        RoundedRectangle(cornerRadius: 59, style: .continuous)
+                        chassisShape
                             .strokeBorder(accent.opacity(0.65), lineWidth: 2.5)
                             .padding(2)
                             .allowsHitTesting(false)
@@ -156,23 +169,25 @@ struct OneTapeCanvasCustomiseHotspots: View {
                     .onTapGesture { trigger(.reel) }
             }
 
-            // 4. LCD screen -> Screen tab
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color.clear)
-                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay {
-                    if pulseTab == .screen {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(accent.opacity(0.88), lineWidth: 2.2)
-                            .shadow(color: accent.opacity(0.5), radius: 8)
-                            .allowsHitTesting(false)
+            // 4. LCD screen -> Screen tab (when present on chassis)
+            if let lcdRect {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.clear)
+                    .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay {
+                        if pulseTab == .screen {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(accent.opacity(0.88), lineWidth: 2.2)
+                                .shadow(color: accent.opacity(0.5), radius: 8)
+                                .allowsHitTesting(false)
+                        }
                     }
-                }
-                .frame(width: lcdRect.width, height: lcdRect.height)
-                .offset(x: lcdRect.minX, y: lcdRect.minY)
-                .onTapGesture { trigger(.screen) }
+                    .frame(width: lcdRect.width, height: lcdRect.height)
+                    .offset(x: lcdRect.minX, y: lcdRect.minY)
+                    .onTapGesture { trigger(.screen) }
+            }
         }
-        .frame(width: 393, height: 852, alignment: .topLeading)
+        .frame(width: form.canvas.width, height: form.canvas.height, alignment: .topLeading)
         .onDisappear {
             pulseTask?.cancel()
             pulseTask = nil

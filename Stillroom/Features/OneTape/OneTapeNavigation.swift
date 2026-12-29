@@ -17,6 +17,7 @@ struct OneTapeNavigation: View {
     let onCustomize: () -> Void
     let onImport: () -> Void
     let onSettings: () -> Void
+    var isDuoOpen: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var selection
@@ -100,7 +101,7 @@ struct OneTapeNavigation: View {
                 .opacity(isVisible ? 1 : 0)
                 .animation(actionRevealAnimation, value: isVisible)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: isDuoOpen ? 520 : .infinity, alignment: .leading)
         .animation(selectionAnimation, value: showsMetadata)
         .animation(selectionAnimation, value: activeTab)
     }

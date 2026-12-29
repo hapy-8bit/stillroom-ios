@@ -2,11 +2,34 @@
 
 源码仓库：[hapy-8bit/stillroom-ios](https://github.com/hapy-8bit/stillroom-ios)。
 
-2026-11-20 起，默认完成改动后检查源码、提交并推送 GitHub。只有明确要求构建、安装或运行验收时才生成本地构建产物；此时仍使用指定的 Stillroom iPhone 16 Pro 模拟器并保留数据。签名配置、安装包、缓存、设备诊断和历史录屏只保存在本机，不进入公开仓库。
+2026-12-29 起，默认开发与预览模拟器已切换为唯一指定模拟器 `Stillroom iPhone Duo`（UDID `5F188CE6-0B5E-4834-9B4D-F58F2DEA98BF`，iOS 27.3，可通过 Xcode `DeviceHub.app` 切换外屏/展开态调试），每次完成有效代码改动后默认编译 Debug 模拟器包并保留数据覆盖安装拉起。签名配置、安装包、缓存、设备诊断和历史录屏只保存在本机，不进入公开仓库。
 
 2026-11-21 补充：同步要求覆盖代码、资源、配置、脚本和项目文档等全部应纳入版本管理的改动。每次交付前须确认提交已推送至远程仓库；同步失败时明确说明，不将仅保存在本机的提交当作已完成同步。
 
 下方的记录包含历史版本与最新迭代。记录中引用的 Evidence、Artifacts、分析与生成目录为本机资料，未随公开源码上传。
+
+## 2026-12-29 iPhone Duo 折叠屏双形态完整适配与默认模拟器切换
+
+在本独立 iOS 工程内参考原版 Cassette 1.0.5 架构完成 **iPhone Duo** 折叠屏外屏、展开内屏、书本半开姿态与系统旋转策略的完整适配，并将默认测试模拟器切换为 `Stillroom iPhone Duo`（不涉及鸿蒙与网页工程）：
+
+- **硬件铰链监听、四形态状态机与旋转策略（[`OneTapeDuoForm.swift`](Stillroom/Domain/OneTapeDuoForm.swift)、[`OneTapeDuoWindowObserver.swift`](Stillroom/Services/OneTapeDuoWindowObserver.swift)、[`OneTapeApplicationDelegate.swift`](Stillroom/App/OneTapeApplicationDelegate.swift)、[`Info.plist`](Stillroom/App/Info.plist)）**：
+  - 接入 iOS 27.1+ 原生 `UIHingeInteraction` / `UIHinge.Status`（同时保留 iOS 18–27.0 向下兼容与 `466×678` 外屏指纹、`shortSide ≥ 600 pt` 内屏尺寸兜底），驱动四形态 `OneTapeDuoDisplay`（`phone` / `front` / `open` / `pad`）与 `knownDuo` 记忆；
+  - 实现 `OneTapeDuoBookPosture` 书本/折角半开姿态（`< 160°` 进入、`≥ 166°` 退出，6° 迟滞防抖）；
+  - 分形态动态旋转掩码：`phone` 仅竖屏、`front` 允许竖屏与 180° 倒置（左右铰链握持均可）、`open` 开放四向自由旋转、`pad` 仅横屏。
+- **折叠外屏 `466 × 678 pt` 硬件重构（[`OneTapePlayerFace.swift`](Stillroom/Features/OneTape/Player/OneTapePlayerFace.swift)、[`OneTapeBodySurface.swift`](Stillroom/Features/OneTape/Player/OneTapeBodySurface.swift)、[`OneTapeBodyMoldOverlay.swift`](Stillroom/Features/OneTape/Player/OneTapeBodyMoldOverlay.swift)、[`OneTapeMaterialShell.swift`](Stillroom/Features/OneTape/Player/OneTapeMaterialShell.swift)、[`OneTapeBodyMetalEngine.swift`](Stillroom/Features/OneTape/Player/OneTapeBodyMetalEngine.swift)、[`OneTapeOpeningScene.swift`](Stillroom/Features/OneTape/OneTapeOpeningScene.swift)）**：
+  - 保留 1:1 `353.91 × 553.8 pt` 卡带仓（左移至 `13.88, 61.97`），彻底移除矮屏放不下的底部 LCD（`lcdFrame = nil`），按 iPhone Duo 真实硬件非对称圆角（左铰链边 `8 pt`、右外边 `59 pt`）重构阳极黑曜机身与全部 GPU/质感机身着色器；
+  - 将播放模式键（`417, 248` 配竖向铣槽）与三颗实体播控键（`x = 417`，`y = 459.3 / 522.3 / 585.3`）整体移至右侧纵列，顶部悬浮控件与首次拆封跳过按钮自动避让右上角前摄挖孔（`399, 29, 37×38`）。
+- **展开内屏裸露电路板卡座与三姿态布局（[`OneTapeDuoCircuitBoardView.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoCircuitBoardView.swift)、[`OneTapeDuoOpenPlayerView.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoOpenPlayerView.swift)、[`OneTapeDuoOpenPlayControls.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoOpenPlayControls.swift)、[`OneTapeDuoBoardMenu.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoBoardMenu.swift)、[`OneTapeRoot+Duo.swift`](Stillroom/Features/OneTape/OneTapeRoot+Duo.swift)）**：
+  - 横展平铺（`951 × 669`）：6 色可选工业 FR-4 电路板底板（深邃黑曜/深海蓝/经典电路绿/鸽灰/干邑棕/陶瓷白）+ 热控预算驱动的实时电路电流光效 + 居中横向卡座 + 交互式实时 LCD 模块与横向实体播控条；
+  - 横展书本半开态（`isBook == true`）：沿纵向中缝自动左右分屏避让折痕（左半屏卡带仓、右半屏 LCD 与播控条）；
+  - 竖握/笔记本折角态（`669 × 951`）：上半屏卡座、下半屏控制与 LCD 区（`duoOpen.lowerBoard`），6 条 `J1 · FOLD-JOIN FLEX BUS` 平行排线跨折痕衔接上下电路板。
+- **导航、磁带架、洞察、自定义与设置浮层联动（[`OneTapeRoot.swift`](Stillroom/Features/OneTape/OneTapeRoot.swift)、[`OneTapeNavigation.swift`](Stillroom/Features/OneTape/OneTapeNavigation.swift)、[`OneTapeLibraryView.swift`](Stillroom/Features/OneTape/Library/OneTapeLibraryView.swift)、[`OneTapeGridView.swift`](Stillroom/Features/OneTape/Library/OneTapeGridView.swift)、[`OneTapeInsightsView.swift`](Stillroom/Features/OneTape/Insights/OneTapeInsightsView.swift)、[`OneTapeCustomiseCameraPose.swift`](Stillroom/Features/OneTape/Customization/OneTapeCustomiseCameraPose.swift)、[`OneTapeCustomiseOverlay.swift`](Stillroom/Features/OneTape/Customization/OneTapeCustomiseOverlay.swift)、[`OneTapeCustomiseTrayView.swift`](Stillroom/Features/OneTape/Customization/OneTapeCustomiseTrayView.swift)）**：
+  - 展开态设置改为 `400 pt` 宽居中浮层面板叠加暗幕（`duoOpen.settingsPanel` / `duoOpen.settingsScrim`）；底部液态玻璃导航、自定义滑选条与洞察页在大屏下居中限宽；磁带架平铺自动按形态切换 `3 / 4 / 5` 列并支持透出柔焦电路板背景；外屏自定义自动隐藏无 LCD 的屏幕页签，展开态机身页签直接实时滑选 6 色电路板与光效/柔焦开关。
+- **验证与未验证边界（如实记录）**：
+  - 源码检查：`node Tools/check-source.cjs` 通过（`479` 个维护代码文件，最大 `762` 行，无超 `800` 行文件）。
+  - 针对性单元测试：在新建并重命名的默认模拟器 `Stillroom iPhone Duo`（`5F188CE6-0B5E-4834-9B4D-F58F2DEA98BF`，iOS 27.3）通过 **18/18** 项测试（[`OneTapeDuoAdaptationTests`](StillroomTests/OneTapeDuoAdaptationTests.swift) 6/6、[`OneTapeCompanionTests`](StillroomTests/OneTapeCompanionTests.swift) 4/4、[`OneTapePhase2AppearanceTests`](StillroomTests/OneTapePhase2AppearanceTests.swift) 4/4、[`OneTapeScreenAvailabilityTests`](StillroomTests/OneTapeScreenAvailabilityTests.swift) 4/4），并逐张核验外屏实跑截图（开屏动画、封膜拆封挖孔避让、`466×678` 实时外屏播放器 `60 FPS`）与展开态三姿态（`951×669` 宽展、纵向书本分屏、`669×951` 竖握跨折痕）`2x` 渲染图。
+  - 模拟器部署与启动：最新 Debug 包（含 `StillroomWidget.appex`）已安装并拉起至 `Stillroom iPhone Duo`（`PID 55096`），同时打开 `DeviceHub.app`。
+  - 未验证项：未重跑 XCUITest 及其余未改动单元测试套件；未通过物理折叠屏真机实测 `UIHingeInteraction` 实时铰链角连续拖动手感、开合瞬间旋转动画与外屏倒置握持体验。
 
 ## 2026-12-29 独立「陪伴角色」浅灰反射 LCD 屏：眼镜少女、像素黑猫、真 PCM 鼓点与双击互动
 

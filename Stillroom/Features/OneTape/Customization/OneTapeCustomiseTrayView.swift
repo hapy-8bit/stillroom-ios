@@ -18,6 +18,8 @@ struct OneTapeCustomiseTrayView: View {
     var titleForArtwork: (OneTapeCustomArtwork) -> String = { _ in "照片" }
     let safeAreaTop: CGFloat
     let safeAreaBottom: CGFloat
+    var hasLCD: Bool = true
+    var isDuoOpen: Bool = false
     let onOpenAll: () -> Void
     let onDone: () -> Void
 
@@ -46,7 +48,7 @@ struct OneTapeCustomiseTrayView: View {
 
                     Spacer(minLength: 6)
 
-                    carouselStrip(containerWidth: proxy.size.width)
+                    carouselStrip(containerWidth: isDuoOpen ? min(proxy.size.width, 580) : proxy.size.width)
                         .frame(height: 82)
 
                     if showsSubModeBar {
@@ -62,6 +64,7 @@ struct OneTapeCustomiseTrayView: View {
                         .padding(.horizontal, 24)
                         .padding(.bottom, max(12, safeAreaBottom + 4))
                 }
+                .frame(maxWidth: isDuoOpen ? 580 : .infinity)
                 .frame(width: proxy.size.width, height: max(254, trayHeight))
                 .background(Color.black)
             }
@@ -173,7 +176,7 @@ struct OneTapeCustomiseTrayView: View {
 
     private var isSwatchCarousel: Bool {
         (tab == .reel && (reelSubMode == .teeth || reelSubMode == .metalFinish))
-            || (tab == .body && bodySubMode == .paint)
+            || (!isDuoOpen && tab == .body && bodySubMode == .paint)
     }
 
     private func carouselStrip(containerWidth: CGFloat) -> some View {
@@ -274,7 +277,31 @@ struct OneTapeCustomiseTrayView: View {
             }
 
         case .body:
-            if bodySubMode == .paint, let color = OneTapeAppearance.BodyColor(rawValue: entry.id) {
+            if isDuoOpen,
+               entry.id.hasPrefix("board."),
+               let board = OneTapeDuoBoardColor(rawValue: String(entry.id.dropFirst("board.".count))) {
+                let p = OneTapeDuoBoardPalette(board)
+                OneTapeCarouselCardFrame(selected: isSelected, studioMarker: entry.studioMarker, width: 108, height: 68) {
+                    ZStack {
+                        LinearGradient(colors: [p.baseTop, p.baseBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        Path { path in
+                            path.move(to: CGPoint(x: 12, y: 20))
+                            path.addLine(to: CGPoint(x: 42, y: 20))
+                            path.addLine(to: CGPoint(x: 54, y: 34))
+                            path.addLine(to: CGPoint(x: 96, y: 34))
+                            path.move(to: CGPoint(x: 12, y: 48))
+                            path.addLine(to: CGPoint(x: 56, y: 48))
+                            path.addLine(to: CGPoint(x: 68, y: 38))
+                            path.addLine(to: CGPoint(x: 96, y: 38))
+                        }
+                        .stroke(p.traceHighlight.opacity(0.65), lineWidth: 1.8)
+                        Circle()
+                            .fill(p.pulseCore.opacity(0.9))
+                            .frame(width: 6, height: 6)
+                            .offset(x: 20, y: 0)
+                    }
+                }
+            } else if bodySubMode == .paint, let color = OneTapeAppearance.BodyColor(rawValue: entry.id) {
                 let base = color.swiftUIColor
                 OneTapeCarouselColorSwatch(
                     highlight: base.opacity(0.95),
@@ -306,7 +333,19 @@ struct OneTapeCustomiseTrayView: View {
 
     @ViewBuilder
     private var subModeBar: some View {
-        if tab == .body {
+        if tab == .body && isDuoOpen {
+            HStack(spacing: 4) {
+                duoBoardTogglePill(title: "电流光效", active: appearance.duoBoardLights) {
+                    appearance.duoBoardLights.toggle()
+                }
+                duoBoardTogglePill(title: "电路板柔焦", active: appearance.duoBoardBlur) {
+                    appearance.duoBoardBlur.toggle()
+                }
+            }
+            .padding(3)
+            .background(.white.opacity(0.10), in: Capsule())
+            .overlay { Capsule().strokeBorder(.white.opacity(0.08), lineWidth: 0.6) }
+        } else if tab == .body {
             HStack(spacing: 2) {
                 ForEach(BodySubMode.allCases, id: \.self) { mode in
                     subModeButton(title: mode.title, active: bodySubMode == mode) {
@@ -335,6 +374,22 @@ struct OneTapeCustomiseTrayView: View {
         }
     }
 
+    private func duoBoardTogglePill(title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            action()
+        } label: {
+            Text(title)
+                .font(.system(size: 12, weight: active ? .semibold : .medium))
+                .foregroundStyle(.white.opacity(active ? 0.96 : 0.56))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(.white.opacity(active ? 0.18 : 0.0)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
     private func subModeButton(title: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button {
             UISelectionFeedbackGenerator().selectionChanged()
@@ -359,9 +414,13 @@ struct OneTapeCustomiseTrayView: View {
 
     // MARK: - Bottom 5-Icon Liquid Glass Hardware Switcher Bar
 
+    private var visibleTabs: [OneTapeCustomizationTab] {
+        hasLCD ? OneTapeCustomizationTab.allCases : OneTapeCustomizationTab.allCases.filter { $0 != .screen }
+    }
+
     private var bottomSwitcherBar: some View {
         HStack(spacing: 0) {
-            ForEach(OneTapeCustomizationTab.allCases) { item in
+            ForEach(visibleTabs) { item in
                 let active = tab == item
                 Button {
                     guard tab != item else { return }
@@ -416,6 +475,7 @@ struct OneTapeCustomiseTrayView: View {
             appearance: appearance,
             bodySubMode: bodySubMode,
             reelSubMode: reelSubMode,
+            isDuoOpen: isDuoOpen,
             drawings: drawings,
             artworks: artworks,
             titleForDrawing: titleForDrawing,
@@ -428,7 +488,8 @@ struct OneTapeCustomiseTrayView: View {
             for: tab,
             appearance: appearance,
             bodySubMode: bodySubMode,
-            reelSubMode: reelSubMode
+            reelSubMode: reelSubMode,
+            isDuoOpen: isDuoOpen
         )
     }
 

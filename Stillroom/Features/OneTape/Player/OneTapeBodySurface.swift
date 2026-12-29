@@ -11,6 +11,7 @@ struct OneTapeBodySurface: View {
     var tilt: CGSize = OneTapeTiltMonitor.restingTilt
     var energy: Double = 0
     var animatePulse: Bool = false
+    var form: OneTapePlayerForm = .phone
 
     private var finish: OneTapeBodyFinish {
         OneTapeBodyFinish(appearance: appearance, artworkColor: artworkColor)
@@ -20,66 +21,137 @@ struct OneTapeBodySurface: View {
         appearance.bodyMaterial == nil && appearance.bodyStyle == .graphite && appearance.bodyColor == .black
     }
 
+    private var chassisClip: UnevenRoundedRectangle {
+        let r = form.cornerRadii
+        return UnevenRoundedRectangle(
+            topLeadingRadius: r.topLeading,
+            bottomLeadingRadius: r.bottomLeading,
+            bottomTrailingRadius: r.bottomTrailing,
+            topTrailingRadius: r.topTrailing,
+            style: .continuous
+        )
+    }
+
     var body: some View {
         ZStack {
-            OneTapeCleanBodyBase().equatable()
+            if form.isDuoFront {
+                OneTapeDuoFrontBodyBase(tilt: tilt, isDarkShell: true)
+            } else {
+                OneTapeCleanBodyBase().equatable()
+            }
+
             if let material = appearance.bodyMaterial {
                 OneTapeMaterialShell(
                     material: material,
                     color: appearance.bodyColor,
                     tilt: tilt,
                     energy: energy,
-                    animatePulse: animatePulse
+                    animatePulse: animatePulse,
+                    form: form
                 )
                 .mask {
-                    OneTapeBodyShellMask()
+                    OneTapeBodyShellMask(form: form)
                         .fill(.white, style: FillStyle(eoFill: true))
                 }
             } else if isGraphiteMetal {
                 // Rebuilt Cassette 1.0.5 Graphite: GPU satin brushed titanium shell
                 // + shared 3D chassis molding instead of over-brightened black photo.
                 ZStack {
-                    OneTapeMetalBodyView(program: .graphite, tilt: tilt)
-                        .frame(width: 393, height: 852)
-                    OneTapeBodyMoldOverlay(isDarkShell: false, tilt: tilt)
+                    OneTapeMetalBodyView(program: .graphite, tilt: tilt, designSize: form.canvas)
+                        .frame(width: form.canvas.width, height: form.canvas.height)
+                    OneTapeBodyMoldOverlay(isDarkShell: false, tilt: tilt, form: form)
                 }
                 .mask {
-                    OneTapeBodyShellMask()
+                    OneTapeBodyShellMask(form: form)
                         .fill(.white, style: FillStyle(eoFill: true))
                 }
             } else if !finish.isOriginalBlack {
-                OneTapeCleanBodyBase().equatable()
-                    .saturation(0)
-                    .contrast(0.88)
-                    .brightness(finish.brightness)
-                    .overlay {
-                        finish.tint.opacity(0.72).blendMode(.color)
-                    }
-                    .overlay {
-                        finish.tint.opacity(0.18).blendMode(.multiply)
-                    }
-                    .overlay {
-                        if appearance.bodyStyle == .cover, appearance.bodyColor == .black,
-                           let artwork {
-                            Image(uiImage: artwork).resizable().scaledToFill()
-                                .frame(width: 393, height: 852).clipped()
-                                .blur(radius: 8)
-                                .opacity(0.40).blendMode(.softLight)
+                Group {
+                    if form.isDuoFront {
+                        ZStack {
+                            LinearGradient(
+                                colors: [
+                                    finish.tint.opacity(0.96),
+                                    finish.tint.opacity(0.84)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            if appearance.bodyStyle == .cover, appearance.bodyColor == .black,
+                               let artwork {
+                                Image(uiImage: artwork).resizable().scaledToFill()
+                                    .frame(width: form.canvas.width, height: form.canvas.height).clipped()
+                                    .blur(radius: 8)
+                                    .opacity(0.40).blendMode(.softLight)
+                            }
+                            OneTapeBodyMoldOverlay(
+                                isDarkShell: appearance.bodyColor == .black || appearance.bodyColor == .navy || appearance.bodyColor == .green,
+                                tilt: tilt,
+                                form: form
+                            )
                         }
+                    } else {
+                        OneTapeCleanBodyBase().equatable()
+                            .saturation(0)
+                            .contrast(0.88)
+                            .brightness(finish.brightness)
+                            .overlay {
+                                finish.tint.opacity(0.72).blendMode(.color)
+                            }
+                            .overlay {
+                                finish.tint.opacity(0.18).blendMode(.multiply)
+                            }
+                            .overlay {
+                                if appearance.bodyStyle == .cover, appearance.bodyColor == .black,
+                                   let artwork {
+                                    Image(uiImage: artwork).resizable().scaledToFill()
+                                        .frame(width: form.canvas.width, height: form.canvas.height).clipped()
+                                        .blur(radius: 8)
+                                        .opacity(0.40).blendMode(.softLight)
+                                }
+                            }
                     }
-                    .mask {
-                        OneTapeBodyShellMask()
-                            .fill(.white, style: FillStyle(eoFill: true))
-                    }
+                }
+                .mask {
+                    OneTapeBodyShellMask(form: form)
+                        .fill(.white, style: FillStyle(eoFill: true))
+                }
             }
         }
-        .frame(width: 393, height: 852)
-        // Always clip to the real 59-point outer chassis radius (including original
-        // black) so photographed grey corner padding can never leak into view when
-        // the player zooms or scales during touch-to-customise framing.
-        .clipShape(RoundedRectangle(cornerRadius: 59, style: .continuous))
+        .frame(width: form.canvas.width, height: form.canvas.height)
+        .clipShape(chassisClip)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
+    }
+}
+
+/// Matte anodized obsidian chassis built natively for the 466×678 iPhone Duo
+/// cover screen so no stretched 393×852 LCD cutout photo ever bleeds onto Duo Front.
+private struct OneTapeDuoFrontBodyBase: View {
+    let tilt: CGSize
+    let isDarkShell: Bool
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                stops: [
+                    .init(color: Color(red: 0.145, green: 0.148, blue: 0.154), location: 0.0),
+                    .init(color: Color(red: 0.108, green: 0.111, blue: 0.116), location: 0.45),
+                    .init(color: Color(red: 0.085, green: 0.087, blue: 0.092), location: 1.0)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            RadialGradient(
+                colors: [.white.opacity(0.055), .clear],
+                center: UnitPoint(x: 0.28 + tilt.width * 0.15, y: 0.16 + tilt.height * 0.12),
+                startRadius: 12,
+                endRadius: 340
+            )
+            OneTapeBodyMoldOverlay(isDarkShell: isDarkShell, tilt: tilt, form: .duoFront)
+        }
+        .frame(width: OneTapePlayerForm.duoFront.canvas.width,
+               height: OneTapePlayerForm.duoFront.canvas.height)
     }
 }
 
@@ -189,15 +261,19 @@ extension OneTapeAppearance.BodyColor {
 }
 
 private struct OneTapeBodyShellMask: Shape {
+    var form: OneTapePlayerForm = .phone
+
     func path(in rect: CGRect) -> Path {
         // The cassette module owns its complete fixed frame, including the lip
         // and dark backing. A body finish stops at that boundary regardless of
         // the selected tape's silhouette or the sliding glass position.
         var path = Path(rect)
-        path.addRoundedRect(in: OneTapeCassettePocketMask.openingFrame,
+        path.addRoundedRect(in: form.pocketFrame,
                             cornerSize: CGSize(width: 19.12, height: 19.12))
-        path.addRoundedRect(in: CGRect(x: 100.33, y: 651.12, width: 264.39, height: 165.63),
-                            cornerSize: CGSize(width: 2.5, height: 2.5))
+        if let lcd = form.lcdFrame {
+            path.addRoundedRect(in: lcd,
+                                cornerSize: CGSize(width: 2.5, height: 2.5))
+        }
         return path
     }
 }
@@ -211,6 +287,7 @@ struct OneTapeLiveBodySurface: View {
     @ObservedObject var tiltMonitor: OneTapeTiltMonitor
     var visualization: AudioVisualizationSignal? = nil
     var isPlaying: Bool = true
+    var form: OneTapePlayerForm = .phone
 
     var body: some View {
         if appearance.bodyMaterial?.usesLiveAnimation == true {
@@ -220,14 +297,16 @@ struct OneTapeLiveBodySurface: View {
                 artwork: artwork,
                 tilt: tiltMonitor.tilt,
                 visualization: visualization,
-                isPlaying: isPlaying
+                isPlaying: isPlaying,
+                form: form
             )
         } else {
             OneTapeBodySurface(
                 appearance: appearance,
                 artworkColor: artworkColor,
                 artwork: artwork,
-                tilt: tiltMonitor.tilt
+                tilt: tiltMonitor.tilt,
+                form: form
             )
         }
     }
@@ -240,6 +319,7 @@ private struct OneTapeAudioReactiveBodySurface: View {
     let tilt: CGSize
     var visualization: AudioVisualizationSignal?
     var isPlaying: Bool = true
+    var form: OneTapePlayerForm = .phone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -254,7 +334,8 @@ private struct OneTapeAudioReactiveBodySurface: View {
                 artwork: artwork,
                 tilt: tilt,
                 visualization: visualization,
-                animatePulse: true
+                animatePulse: true,
+                form: form
             )
         } else {
             OneTapeBodySurface(
@@ -262,7 +343,8 @@ private struct OneTapeAudioReactiveBodySurface: View {
                 artworkColor: artworkColor,
                 artwork: artwork,
                 tilt: tilt,
-                animatePulse: false
+                animatePulse: false,
+                form: form
             )
         }
     }
@@ -277,6 +359,7 @@ private struct OneTapeAudioSignalBodyBridge: View {
     let tilt: CGSize
     @ObservedObject var visualization: AudioVisualizationSignal
     let animatePulse: Bool
+    var form: OneTapePlayerForm = .phone
 
     var body: some View {
         let energy = Double(max(visualization.frame.rms, visualization.frame.peak * 0.72))
@@ -286,7 +369,8 @@ private struct OneTapeAudioSignalBodyBridge: View {
             artwork: artwork,
             tilt: tilt,
             energy: energy,
-            animatePulse: animatePulse
+            animatePulse: animatePulse,
+            form: form
         )
     }
 }

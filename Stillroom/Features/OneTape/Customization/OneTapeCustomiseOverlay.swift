@@ -19,6 +19,8 @@ struct OneTapeCustomiseOverlay: View {
     let titleForArtwork: (OneTapeCustomArtwork) -> String
     let visualization: AudioVisualizationSignal?
     let reducedMotion: Bool
+    var hasLCD: Bool = true
+    var isDuoOpen: Bool = false
     let onDone: () -> Void
     let onStudio: () -> Void
     let onStartNewDrawing: () -> Void
@@ -52,6 +54,8 @@ struct OneTapeCustomiseOverlay: View {
                 titleForArtwork: titleForArtwork,
                 safeAreaTop: geometry.safeAreaInsets.top,
                 safeAreaBottom: geometry.safeAreaInsets.bottom,
+                hasLCD: hasLCD,
+                isDuoOpen: isDuoOpen,
                 onOpenAll: { withAnimation(sheetAnimation) { showFullGrid = true } },
                 onDone: {
                     showFullGrid = false
@@ -79,9 +83,15 @@ struct OneTapeCustomiseOverlay: View {
     private var fullGridSheet: some View {
         let fullHeight = geometry.size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom
         let scale = min(geometry.size.width / 393, fullHeight / 852)
-        let width = min(geometry.size.width - 20, 372 * scale)
-        let top = max(0, (fullHeight - 852 * scale) / 2 + 84 * scale - geometry.safeAreaInsets.top)
-        let height = min(690 * scale, geometry.size.height - top - 6)
+        let width = isDuoOpen
+            ? min(geometry.size.width - 36, 460)
+            : min(geometry.size.width - 20, 372 * scale)
+        let top = isDuoOpen
+            ? max(24, (geometry.size.height - min(geometry.size.height - 56, 620)) / 2)
+            : max(0, (fullHeight - 852 * scale) / 2 + 84 * scale - geometry.safeAreaInsets.top)
+        let height = isDuoOpen
+            ? min(geometry.size.height - 56, 620)
+            : min(690 * scale, geometry.size.height - top - 6)
 
         return OneTapeCustomizationView(
             appearance: $appearance,
@@ -147,6 +157,7 @@ enum OneTapeCustomiseCarouselCatalog {
         appearance: OneTapeAppearance,
         bodySubMode: BodySubMode,
         reelSubMode: ReelSubMode,
+        isDuoOpen: Bool = false,
         drawings: [OneTapeCustomDrawing],
         artworks: [OneTapeCustomArtwork],
         titleForDrawing: (OneTapeCustomDrawing) -> String,
@@ -219,6 +230,13 @@ enum OneTapeCustomiseCarouselCatalog {
             }
 
         case .body:
+            if isDuoOpen {
+                return OneTapeDuoBoardColor.allCases.map { board in
+                    Entry(id: "board.\(board.rawValue)", title: board.title, studioMarker: board != .original) {
+                        $0.duoBoardColor = board
+                    }
+                }
+            }
             if bodySubMode == .paint {
                 return OneTapeAppearance.BodyColor.allCases.map { color in
                     Entry(id: color.rawValue, title: color.customizationTitle, studioMarker: color != .black) {
@@ -253,7 +271,8 @@ enum OneTapeCustomiseCarouselCatalog {
         for tab: OneTapeCustomizationTab,
         appearance: OneTapeAppearance,
         bodySubMode: BodySubMode,
-        reelSubMode: ReelSubMode
+        reelSubMode: ReelSubMode,
+        isDuoOpen: Bool = false
     ) -> String {
         switch tab {
         case .tape:
@@ -271,6 +290,7 @@ enum OneTapeCustomiseCarouselCatalog {
             case .metalFinish: return appearance.reelFinish.rawValue
             }
         case .body:
+            if isDuoOpen { return "board.\(appearance.duoBoardColor.rawValue)" }
             if bodySubMode == .paint { return appearance.bodyColor.rawValue }
             if let mat = appearance.bodyMaterial { return "mat.\(mat.rawValue)" }
             return "style.\(appearance.bodyStyle.rawValue)"

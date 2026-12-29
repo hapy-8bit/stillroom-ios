@@ -97,9 +97,11 @@ struct OneTapeInsightsView: View {
                     .modifier(StaggeredReveal(visible: appeared, index: 5, reduceMotion: reduceMotion))
                 }
                 .padding(.horizontal, 16)
-                // Reserve generous clearance above the floating glass navigation dock.
+                // Reserve generous clearance above the floating glass navigation dock
+                // while keeping cards comfortably readable on unfolded Duo wide displays.
                 .padding(.bottom, 118)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: 640, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
             .scrollIndicators(.hidden)
             .accessibilityIdentifier("insights.scroll")

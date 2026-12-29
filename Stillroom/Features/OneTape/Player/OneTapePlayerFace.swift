@@ -31,6 +31,7 @@ struct OneTapePlayerFace: View {
     var isTapeFlipped: Bool = false
     var customizingTab: OneTapeCustomizationTab? = nil
     var safeAreaTop: CGFloat = 54
+    var form: OneTapePlayerForm = .phone
     var onCustomisePartTap: (OneTapeCustomizationTab) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -38,9 +39,20 @@ struct OneTapePlayerFace: View {
     @State private var companionInteractionID = 0
     @State private var pendingCompanionCycleTask: Task<Void, Never>?
 
-    private let canvas = CGSize(width: 393, height: 852)
+    private var canvas: CGSize { form.canvas }
     private var bodyReveal: Double { openingPose?.bodyReveal ?? 1 }
     private var isCustomizing: Bool { customizingTab != nil }
+
+    private var chassisShape: UnevenRoundedRectangle {
+        let r = form.cornerRadii
+        return UnevenRoundedRectangle(
+            topLeadingRadius: r.topLeading,
+            bottomLeadingRadius: r.bottomLeading,
+            bottomTrailingRadius: r.bottomTrailing,
+            topTrailingRadius: r.topTrailing,
+            style: .continuous
+        )
+    }
 
     private var cameraAnimation: Animation? {
         reduceMotion ? nil : .spring(response: 0.44, dampingFraction: 0.86)
@@ -53,21 +65,24 @@ struct OneTapePlayerFace: View {
             let pose = OneTapeCustomiseCameraPose.resolve(
                 for: customizingTab,
                 windowSize: proxy.size,
-                safeTop: safeAreaTop
+                safeTop: safeAreaTop,
+                form: form
             )
             let stageHeight = proxy.size.height * OneTapeCustomiseCameraPose.stageHeightFraction
 
             ZStack {
                 Color.black
-                OneTapeBodyFinish(appearance: appearance, artworkColor: artworkColor).backdrop
-                    .opacity(isCustomizing ? 0 : bodyReveal)
-                    .animation(cameraAnimation, value: isCustomizing)
+                if !form.isDuoFront {
+                    OneTapeBodyFinish(appearance: appearance, artworkColor: artworkColor).backdrop
+                        .opacity(isCustomizing ? 0 : bodyReveal)
+                        .animation(cameraAnimation, value: isCustomizing)
+                }
 
                 // Render the floating drop shadow on an independent solid rounded
                 // silhouette behind `face` so CoreAnimation never offscreen-blurs
                 // the live Metal body + spinning reels + LCD every frame.
                 if isCustomizing && customizingTab == .body {
-                    RoundedRectangle(cornerRadius: 59, style: .continuous)
+                    chassisShape
                         .fill(Color.black)
                         .frame(width: canvas.width, height: canvas.height)
                         .shadow(color: .black.opacity(0.65), radius: 24, y: 12)
@@ -86,6 +101,7 @@ struct OneTapePlayerFace: View {
                             OneTapeCanvasCustomiseHotspots(
                                 activeTab: activeTab,
                                 reducedMotion: reduceMotion,
+                                form: form,
                                 onSelectTab: onCustomisePartTap
                             )
                         }
@@ -93,7 +109,7 @@ struct OneTapePlayerFace: View {
                     .frame(width: canvas.width, height: canvas.height)
                     .overlay {
                         if isCustomizing {
-                            RoundedRectangle(cornerRadius: 59, style: .continuous)
+                            chassisShape
                                 .strokeBorder(
                                     LinearGradient(
                                         colors: [.white.opacity(0.14), .white.opacity(0.05), .white.opacity(0.09)],
@@ -158,10 +174,11 @@ struct OneTapePlayerFace: View {
                         artwork: artwork,
                         tiltMonitor: tiltMonitor,
                         visualization: visualization,
-                        isPlaying: readout.isPlaying && !readout.isPreparing
+                        isPlaying: readout.isPlaying && !readout.isPreparing,
+                        form: form
                     )
                 } else {
-                    OneTapeBodySurface(appearance: appearance, artworkColor: artworkColor, artwork: artwork)
+                    OneTapeBodySurface(appearance: appearance, artworkColor: artworkColor, artwork: artwork, form: form)
                 }
             }
             .opacity(bodyReveal)
@@ -185,43 +202,45 @@ struct OneTapePlayerFace: View {
                 .frame(width: canvas.width, height: canvas.height)
                 .zIndex(1)
 
-            Button(action: handleLCDTap) {
-                OneTapeDisplay(style: appearance.screenStyle, readout: readout,
-                    lyricsState: lyricsState,
-                    visualization: visualization, quarterTurns: quarterTurns,
-                    lcdMaterial: OneTapeLCDMaterial(appearance: appearance, artworkColor: artworkColor),
-                    windingDirection: windingDirection,
-                    companionInteractionID: companionInteractionID)
-                    .frame(width: 264.39, height: 165.63)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .simultaneousGesture(
-                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                    pendingCompanionCycleTask?.cancel()
-                    pendingCompanionCycleTask = nil
-                    guard glassInteractionEnabled else { return }
-                    onQuickCustomise(.screen)
+            if let lcdFrame = form.lcdFrame {
+                Button(action: handleLCDTap) {
+                    OneTapeDisplay(style: appearance.screenStyle, readout: readout,
+                        lyricsState: lyricsState,
+                        visualization: visualization, quarterTurns: quarterTurns,
+                        lcdMaterial: OneTapeLCDMaterial(appearance: appearance, artworkColor: artworkColor),
+                        windingDirection: windingDirection,
+                        companionInteractionID: companionInteractionID)
+                        .frame(width: lcdFrame.width, height: lcdFrame.height)
+                        .contentShape(Rectangle())
                 }
-            )
-            .offset(x: 100.33, y: 651.12)
-            .opacity(bodyReveal)
-            .accessibilityIdentifier("tape.lcd")
-            .accessibilityLabel(readout.hasTrack
-                ? "\(readout.title)，\(readout.artist)，第 \(readout.trackIndex + 1) 首，共 \(readout.trackCount) 首"
-                : "当前播放，还没有磁带")
-            .accessibilityValue(readout.hasTrack
-                ? "\(appearance.screenStyle.resolvedStyle.rawValue)；\(screenAccessibilityState)；\(readout.positionLabel)；\(MediaTime.label(readout.durationSeconds))；\(readout.screenRemainingLabel)；\(readout.screenSideLabel)"
-                : appearance.screenStyle.resolvedStyle.rawValue)
-            .accessibilityHint(lcdAccessibilityHint)
+                .buttonStyle(.plain)
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                        pendingCompanionCycleTask?.cancel()
+                        pendingCompanionCycleTask = nil
+                        guard glassInteractionEnabled else { return }
+                        onQuickCustomise(.screen)
+                    }
+                )
+                .offset(x: lcdFrame.minX, y: lcdFrame.minY)
+                .opacity(bodyReveal)
+                .accessibilityIdentifier("tape.lcd")
+                .accessibilityLabel(readout.hasTrack
+                    ? "\(readout.title)，\(readout.artist)，第 \(readout.trackIndex + 1) 首，共 \(readout.trackCount) 首"
+                    : "当前播放，还没有磁带")
+                .accessibilityValue(readout.hasTrack
+                    ? "\(appearance.screenStyle.resolvedStyle.rawValue)；\(screenAccessibilityState)；\(readout.positionLabel)；\(MediaTime.label(readout.durationSeconds))；\(readout.screenRemainingLabel)；\(readout.screenSideLabel)"
+                    : appearance.screenStyle.resolvedStyle.rawValue)
+                .accessibilityHint(lcdAccessibilityHint)
+            }
 
             key(quarterTurns == -1 ? .next : .previous,
-                y: OneTapeTransportGeometry.centersY[0], scale: scale)
+                y: form.transportCentersY[0], scale: scale)
                 .opacity(bodyReveal)
-            key(.play, y: OneTapeTransportGeometry.centersY[1], scale: scale)
+            key(.play, y: form.transportCentersY[1], scale: scale)
                 .opacity(bodyReveal)
             key(quarterTurns == -1 ? .previous : .next,
-                y: OneTapeTransportGeometry.centersY[2], scale: scale)
+                y: form.transportCentersY[2], scale: scale)
                 .opacity(bodyReveal)
 
             OneTapePlaybackModeKey(
@@ -232,7 +251,7 @@ struct OneTapePlayerFace: View {
                 quarterTurns: quarterTurns,
                 action: onPlaybackMode
             )
-            .position(x: OneTapeTransportGeometry.centerX, y: 34)
+            .position(form.modeKeyCenter)
             .opacity(bodyReveal)
         }
     }
@@ -290,8 +309,8 @@ struct OneTapePlayerFace: View {
             } back: {
                 cassetteSideControl(side: .b, reelRate: reelRate)
             }
-            .frame(width: 353.91, height: 553.8)
-            .offset(x: 19.55, y: 68.3)
+            .frame(width: form.pocketFrame.width, height: form.pocketFrame.height)
+            .offset(x: form.pocketFrame.minX, y: form.pocketFrame.minY)
         }
         .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
     }
@@ -347,7 +366,7 @@ struct OneTapePlayerFace: View {
             illuminated: action == .play && playKeyEngaged,
             quarterTurns: quarterTurns
         )
-        .position(x: OneTapeTransportGeometry.centerX, y: y)
+        .position(x: form.transportCenterX, y: y)
         .accessibilityIdentifier(identifier)
         .accessibilityLabel(label)
         .accessibilityValue(action == .play ? playKeyAccessibilityValue : "")

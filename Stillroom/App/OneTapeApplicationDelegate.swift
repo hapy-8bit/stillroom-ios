@@ -16,6 +16,9 @@ import UIKit
 
     func application(_ application: UIApplication,
                      supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        StillroomApp.usesLegacyPresentation ? [.portrait, .landscapeLeft, .landscapeRight] : .portrait
+        if StillroomApp.usesLegacyPresentation {
+            return [.portrait, .landscapeLeft, .landscapeRight]
+        }
+        return OneTapeDuoOrientationCoordinator.shared.supportedInterfaceOrientations
     }
 }
