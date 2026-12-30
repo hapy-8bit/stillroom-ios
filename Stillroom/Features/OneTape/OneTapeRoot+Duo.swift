@@ -104,6 +104,7 @@ extension OneTapeRoot {
             onLoadArtwork: { collection in
                 Task { await music.loadArtwork(for: collection) }
             },
+            onBrowse: music.handleLibraryBrowse,
             onSeek: { music.player.seek($0) },
             onInsights: { store.navigate(to: .insights) },
             onImport: { store.present(.sources) }

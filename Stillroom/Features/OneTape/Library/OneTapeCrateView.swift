@@ -11,6 +11,8 @@ struct OneTapeCrateView: View {
     let selectedOriginY: CGFloat
     var currentCollectionID: String? = nil
     var isPlaying = false
+    var activeProgress: Double? = nil
+    var tapCoordinateSpace: String = "oneTapeLibrary"
     let onSelect: (MusicCollection, CGRect, CGFloat) -> Void
     let onLoadArtwork: (MusicCollection) -> Void
     var onBrowse: (OneTapeLibraryBrowseEvent) -> Void = { _ in }
@@ -23,22 +25,34 @@ struct OneTapeCrateView: View {
     var body: some View {
         GeometryReader { viewport in
             let viewportWidth = max(0, viewport.size.width)
-            let width = min(max(0, viewportWidth - 52), 440)
-            let scale = width / 329.0
-            let slotHeight = 136 * scale
+            let viewportHeight = max(0, viewport.size.height)
+            let isCompactBay = viewportHeight > 0 && viewportHeight < 640
+            // Calibrate 3D cassette scale & pitch so both straight iPhone (393×852)
+            // and shorter unfolded Duo recessed bays (441×554 Wide / 629×374 Upright)
+            // show a crisp hero focal case framed by reclined back & folded front cases.
+            let width: CGFloat = isCompactBay
+                ? min(max(0, viewportWidth - 46), viewportHeight * (viewportWidth > viewportHeight ? 0.72 : 0.61))
+                : min(max(0, viewportWidth - 52), 440)
+            let scale = max(0.01, width / 329.0)
+            let slotHeight = (isCompactBay ? 100.0 : 136.0) * scale
             let caseHeight = width * OneTapeCaseGeometry.portraitAspectRatio
             let anchorIndex = collections.firstIndex { $0.id == scrollID } ?? 0
+            let focalRatio: CGFloat = isCompactBay ? 0.42 : 0.45
+            let pitchSpan: CGFloat = isCompactBay ? 0.40 : 0.44
+            let topPad = isCompactBay ? max(64, viewportHeight * 0.24) : max(130, viewportHeight * 0.25)
+            let bottomPad = isCompactBay ? max(116, viewportHeight * 0.36) : max(220, viewportHeight * 0.42)
+            let clearanceFactor: CGFloat = isCompactBay ? 104.0 : 82.0
 
             ScrollView(.vertical) {
-                LazyVStack(spacing: 8 * scale) {
+                LazyVStack(spacing: (isCompactBay ? 5.0 : 8.0) * scale) {
                     ForEach(Array(collections.enumerated()), id: \.element.id) { index, collection in
                         let isCurrent = currentCollectionID == collection.id
                         GeometryReader { geometry in
                             let center = geometry.frame(in: .named("oneTapeCrate")).midY
-                            let focalY = viewport.size.height * 0.45
+                            let focalY = viewportHeight * focalRatio
                             let relative = reduceMotion
                                 ? CGFloat(0)
-                                : min(1.0, max(-1.0, (center - focalY) / max(1, viewport.size.height * 0.44)))
+                                : min(1.0, max(-1.0, (center - focalY) / max(1, viewportHeight * pitchSpan)))
                             let focus = reduceMotion ? 1.0 : OneTapeCaseGeometry.crateFocus(for: relative)
                             let angle = reduceMotion ? -5.0 : OneTapeCaseGeometry.shelfAngle(pitch: relative)
                             // Upper cases subtly recede in scale; lower foreground cases stay full-width.
@@ -48,9 +62,9 @@ struct OneTapeCrateView: View {
                             let depthDim = reduceMotion ? 0.0 : (1.0 - focus) * (relative < 0 ? 0.34 : 0.22)
                             let lowerClearance = reduceMotion
                                 ? CGFloat(0)
-                                : OneTapeCaseGeometry.crateClearanceFraction(for: relative) * (82 * scale)
+                                : OneTapeCaseGeometry.crateClearanceFraction(for: relative) * (clearanceFactor * scale)
                             let visualOffsetY = -28 * scale + lowerClearance
-                            let frame = geometry.frame(in: .named("oneTapeLibrary"))
+                            let frame = geometry.frame(in: .named(tapCoordinateSpace))
                             let tapFrame = frame.offsetBy(dx: 0, dy: lowerClearance)
 
                             ZStack {
@@ -60,6 +74,7 @@ struct OneTapeCrateView: View {
                                     angle: angle,
                                     isCurrent: isCurrent,
                                     isPlaying: isPlaying && isCurrent,
+                                    activeProgress: isCurrent ? activeProgress : nil,
                                     sheenShift: relative * 0.20,
                                     dimAmount: depthDim
                                 )
@@ -103,8 +118,8 @@ struct OneTapeCrateView: View {
                 }
                 .scrollTargetLayout()
                 .frame(width: viewportWidth, alignment: .center)
-                .padding(.top, max(130, viewport.size.height * 0.25))
-                .padding(.bottom, max(220, viewport.size.height * 0.42))
+                .padding(.top, topPad)
+                .padding(.bottom, bottomPad)
             }
             .frame(width: viewportWidth, height: max(0, viewport.size.height), alignment: .top)
             .coordinateSpace(name: "oneTapeCrate")
@@ -148,6 +163,7 @@ struct OneTapeSpatialCase: View, Animatable {
     var angle: Double
     var isCurrent = false
     var isPlaying = false
+    var activeProgress: Double? = nil
     var sheenShift: CGFloat = 0
     var dimAmount: Double = 0
 
@@ -175,6 +191,7 @@ struct OneTapeSpatialCase: View, Animatable {
                     compact: false,
                     isCurrent: isCurrent,
                     isPlaying: isPlaying,
+                    activeProgress: activeProgress,
                     sheenShift: sheenShift
                 )
                 .frame(width: faceSize.width, height: faceSize.height)
@@ -187,7 +204,8 @@ struct OneTapeSpatialCase: View, Animatable {
                     collection: collection,
                     artwork: artwork,
                     width: projection.width,
-                    isCurrent: isCurrent
+                    isCurrent: isCurrent,
+                    activeProgress: activeProgress
                 )
                 .frame(width: spineSize.width, height: spineSize.height)
                 .overlay(.black.opacity(spineShade))
@@ -220,10 +238,12 @@ private struct OneTapeCaseSpine: View {
     let artwork: UIImage?
     let width: CGFloat
     var isCurrent = false
+    var activeProgress: Double? = nil
 
     private var scale: CGFloat { width / 329.0 }
     private var spineHeight: CGFloat { 51.1 * scale }
     private var palette: OneTapeCasePalette { OneTapeCasePalette(artwork: artwork) }
+    private let accent = Color(red: 0.96, green: 0.36, blue: 0.16)
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -269,13 +289,30 @@ private struct OneTapeCaseSpine: View {
 
             // Clear polystyrene spine wall edge highlights.
             RoundedRectangle(cornerRadius: 2.5 * scale, style: .continuous)
-                .strokeBorder(.white.opacity(0.22), lineWidth: 0.85 * scale)
+                .strokeBorder(isCurrent ? accent.opacity(0.65) : .white.opacity(0.22), lineWidth: (isCurrent ? 1.2 : 0.85) * scale)
             Rectangle()
                 .fill(.white.opacity(0.20))
                 .frame(height: max(0.6, 1.1 * scale))
                 .padding(.horizontal, 5 * scale)
                 .frame(maxHeight: .infinity, alignment: .top)
                 .padding(.top, 2.2 * scale)
+
+            if isCurrent, let progress = activeProgress {
+                let clamped = min(1.0, max(0.03, progress))
+                let railW = max(24, width - 30 * scale)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.black.opacity(0.45)).frame(width: railW, height: max(2.2, 3.4 * scale))
+                    Capsule().fill(accent).frame(width: railW * clamped, height: max(2.2, 3.4 * scale))
+                    Circle()
+                        .fill(Color(red: 1.0, green: 0.48, blue: 0.22))
+                        .frame(width: max(5, 7.2 * scale), height: max(5, 7.2 * scale))
+                        .overlay { Circle().strokeBorder(.white.opacity(0.8), lineWidth: 0.7) }
+                        .offset(x: max(0, railW * clamped - max(2.5, 3.6 * scale)))
+                }
+                .padding(.leading, 15 * scale)
+                .padding(.bottom, 4.5 * scale)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+            }
         }
         .frame(width: width, height: spineHeight)
     }

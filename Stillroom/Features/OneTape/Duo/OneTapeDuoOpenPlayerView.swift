@@ -54,6 +54,7 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
     var onSelectCollection: (MusicCollection, Int?) -> Void = { _, _ in }
     var onSelectQueueTrack: (Track) -> Void = { _ in }
     var onLoadArtwork: (MusicCollection) -> Void = { _ in }
+    var onBrowse: (OneTapeLibraryBrowseEvent) -> Void = { _ in }
     var onSeek: (TimeInterval) -> Void = { _ in }
     var onInsights: () -> Void = {}
     var onImport: () -> Void = {}
@@ -66,6 +67,8 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
     @State private var showPlaylists = false
     @State private var inspectedCollection: MusicCollection?
     @State private var inspectedOriginRect: CGRect = .zero
+    @State private var inspectedOriginPitch: CGFloat = 0
+    @State private var crateScrollID: String?
     @State private var isDeckLoadingSwap = false
     @State private var windingDirection = 0
     @State private var swapTask: Task<Void, Never>?
@@ -135,6 +138,7 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
         .onDisappear {
             swapTask?.cancel()
             swapTask = nil
+            onBrowse(.ended)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("duoOpen.player")
@@ -219,6 +223,7 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
                         isCurrentCollection: inspected.id == currentCollectionID,
                         isPlaying: readout.isPlaying,
                         originRect: inspectedOriginRect,
+                        originPitch: inspectedOriginPitch,
                         containerSize: inspectorRect.size,
                         onBeginDeckSwap: performDeckSwap,
                         onDismiss: { inspectedCollection = nil }
@@ -282,16 +287,19 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
     // MARK: - Recessed Companion Bay Content
 
     private func recessedCompanionBay(size: CGSize) -> some View {
-        let atmosphere = OneTapeCasePalette(artwork: artwork).atmosphere
+        let focalID = (leftMode == .shelf ? (crateScrollID ?? filteredCollections.first?.id) : nil)
+        let ambientImage = focalID.flatMap { artworks[$0] } ?? artwork
+        let atmosphere = OneTapeCasePalette(artwork: ambientImage).atmosphere
         return ZStack {
-            // Deep anodized matte obsidian chamber + subtle current-cover glow
+            // Deep anodized matte obsidian chamber + dynamic focal-crate ambient wash
             Color(white: 0.036)
             RadialGradient(
-                colors: [atmosphere.opacity(0.42), .clear],
-                center: .init(x: 0.5, y: 0.26),
+                colors: [atmosphere.opacity(0.62), .clear],
+                center: .init(x: 0.5, y: 0.42),
                 startRadius: 16,
-                endRadius: max(size.width, size.height) * 0.70
+                endRadius: max(size.width, size.height) * 0.72
             )
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.42), value: crateScrollID)
             .allowsHitTesting(false)
 
             if isCustomizing {
@@ -304,15 +312,21 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
                     artworks: artworks,
                     currentCollectionID: currentCollectionID,
                     inspectedCollectionID: inspectedCollection?.id,
+                    inspectedOriginY: inspectedOriginRect.midY,
                     isPlaying: readout.isPlaying,
+                    isActive: !isCustomizing && inspectedCollection == nil && glassInteractionEnabled,
                     tapeProgress: tapeProgress,
                     searchQuery: searchQuery,
                     isEmptyLibrary: albums.isEmpty && playlists.isEmpty,
-                    onInspect: { collection, rect in
+                    scrollID: $crateScrollID,
+                    onInspect: { collection, rect, pitch in
+                        onBrowse(.ended)
                         inspectedOriginRect = rect
+                        inspectedOriginPitch = pitch
                         inspectedCollection = collection
                     },
                     onLoadArtwork: onLoadArtwork,
+                    onBrowse: onBrowse,
                     onImport: onImport
                 )
             } else {

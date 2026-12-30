@@ -17,6 +17,7 @@ struct OneTapeDuoCaseInspectorOverlay: View {
     let isCurrentCollection: Bool
     let isPlaying: Bool
     let originRect: CGRect
+    var originPitch: CGFloat = 0
     let containerSize: CGSize
     var initiallyPresented: Bool = false
     var initiallyShowingTracklist: Bool = false
@@ -38,6 +39,7 @@ struct OneTapeDuoCaseInspectorOverlay: View {
         isCurrentCollection: Bool,
         isPlaying: Bool,
         originRect: CGRect,
+        originPitch: CGFloat = 0,
         containerSize: CGSize,
         initiallyPresented: Bool = false,
         initiallyShowingTracklist: Bool = false,
@@ -51,6 +53,7 @@ struct OneTapeDuoCaseInspectorOverlay: View {
         self.isCurrentCollection = isCurrentCollection
         self.isPlaying = isPlaying
         self.originRect = originRect
+        self.originPitch = originPitch
         self.containerSize = containerSize
         self.initiallyPresented = initiallyPresented
         self.initiallyShowingTracklist = initiallyShowingTracklist
@@ -143,7 +146,7 @@ struct OneTapeDuoCaseInspectorOverlay: View {
             .frame(width: caseSize.width, height: caseSize.height)
             .scaleEffect(isCollapsedPose ? 0.54 : 1.0)
             .rotation3DEffect(
-                .degrees(isCollapsedPose ? -52 : 0),
+                .degrees(isCollapsedPose ? OneTapeCaseGeometry.shelfAngle(pitch: originPitch) : 0),
                 axis: (x: 1, y: 0, z: 0),
                 perspective: 0.55
             )

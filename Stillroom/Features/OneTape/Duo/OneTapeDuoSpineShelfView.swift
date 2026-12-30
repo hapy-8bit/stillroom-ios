@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Active content mode inside the left companion pane on unfolded iPhone Duo.
+/// Active content mode inside the left companion recessed bay on unfolded iPhone Duo.
 enum OneTapeDuoLeftMode: String, CaseIterable, Identifiable, Sendable {
     case shelf
     case display
@@ -18,9 +18,9 @@ enum OneTapeDuoLeftMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Top navigation bar shared across the left companion stage on unfolded iPhone Duo.
-/// Houses the segmented mode capsule (`磁带架 | 副屏 | 歌词`), inline search expansion
-/// when browsing the spine shelf, and 1-tap Insights / Import micro controls.
+/// Top navigation bar mounted directly on the unified unibody chassis shoulder
+/// above the companion bay (`磁带架 | 副屏 | 歌词`, search, insights & import),
+/// adapting its metallic fill and ink contrast automatically to light/dark finishes.
 struct OneTapeDuoLeftHeaderBar: View {
     @Binding var mode: OneTapeDuoLeftMode
     @Binding var isSearching: Bool
@@ -245,67 +245,52 @@ struct OneTapeDuoLeftHeaderBar: View {
     }
 }
 
-/// Vertical rack of photorealistic horizontal cassette jewel-case spines inside
-/// the left companion pane (`tape · tape` Surface Duo interaction blueprint):
-/// - ~8-9 stacked horizontal acrylic spines per viewport
-/// - Square cover art inset on left + `OneTapeCasePalette`-tinted J-card spine band
-/// - Live Braun red-orange playback progress bar + playhead dot directly on the active spine
-/// - Captures tapped spine geometry in `"duoLeftStage"` for 3D upright pop-out inspection.
+/// Hosts Stillroom's original 3D flipping Cassette Crate ("翻箱") inside the unfolded
+/// iPhone Duo recessed companion bay:
+/// - True 3D perspective `OneTapeSpatialCase` boxes whose focal case fans open upright
+///   while upper cases recline and lower cases fold forward exposing crisp J-card spines
+/// - Mechanical acoustic flip-through ticks & haptics via `onBrowse`
+/// - Embedded Braun red-orange live playback progress bar on the currently loaded case
+/// - Smooth lift-out into `OneTapeDuoCaseInspectorOverlay` in `"duoLeftStage"` coordinates.
 struct OneTapeDuoSpineShelfView: View {
     let collections: [MusicCollection]
     let artworks: [String: UIImage]
     let currentCollectionID: String?
     let inspectedCollectionID: String?
+    let inspectedOriginY: CGFloat
     let isPlaying: Bool
+    let isActive: Bool
     let tapeProgress: Double
     let searchQuery: String
     let isEmptyLibrary: Bool
-    let onInspect: (MusicCollection, CGRect) -> Void
+    @Binding var scrollID: String?
+    let onInspect: (MusicCollection, CGRect, CGFloat) -> Void
     let onLoadArtwork: (MusicCollection) -> Void
+    let onBrowse: (OneTapeLibraryBrowseEvent) -> Void
     let onImport: () -> Void
-
-    private let spineHeight: CGFloat = 65
 
     var body: some View {
         if collections.isEmpty {
             emptyRack
         } else {
-            ScrollView(.vertical, showsIndicators: false) {
-                Group {
-                    if collections.count <= 24 {
-                        VStack(spacing: 5.5) {
-                            spineRows
-                        }
-                    } else {
-                        LazyVStack(spacing: 5.5) {
-                            spineRows
-                        }
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.top, 10)
-                .padding(.bottom, 14)
-            }
-            .accessibilityIdentifier("duoShelf.list")
-        }
-    }
-
-    @ViewBuilder
-    private var spineRows: some View {
-        ForEach(collections) { collection in
-            let isActive = collection.id == currentCollectionID
-            let isPopped = collection.id == inspectedCollectionID
-            OneTapeDuoSpineRow(
-                collection: collection,
-                artwork: artworks[collection.id],
-                height: spineHeight,
-                isCurrent: isActive,
-                isPlaying: isActive && isPlaying,
-                progress: isActive ? tapeProgress : 0,
-                isPoppedOut: isPopped,
-                onTap: { rect in onInspect(collection, rect) }
+            OneTapeCrateView(
+                collections: collections,
+                artworks: artworks,
+                selectedID: inspectedCollectionID,
+                hidesSelected: true,
+                selectedOriginY: inspectedOriginY,
+                currentCollectionID: currentCollectionID,
+                isPlaying: isPlaying,
+                activeProgress: tapeProgress,
+                tapCoordinateSpace: "duoLeftStage",
+                onSelect: onInspect,
+                onLoadArtwork: onLoadArtwork,
+                onBrowse: onBrowse,
+                isReloadReady: true,
+                isActive: isActive,
+                scrollID: $scrollID
             )
-            .onAppear { onLoadArtwork(collection) }
+            .accessibilityIdentifier("duoShelf.list")
         }
     }
 
@@ -318,7 +303,7 @@ struct OneTapeDuoSpineShelfView: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.82))
             Text(searchQuery.isEmpty
-                 ? "导入本地音乐或连接 Navidrome，磁带盒会在这里排成一列。"
+                 ? "导入本地音乐或连接 Navidrome，立体磁带盒会在这里排成一列。"
                  : "试试换一个专辑或艺人关键词。")
                 .font(.system(size: 12.5))
                 .foregroundStyle(.white.opacity(0.45))
@@ -343,256 +328,5 @@ struct OneTapeDuoSpineShelfView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-/// Single horizontal cassette jewel-case spine with realistic polystyrene bevels,
-/// J-card fold tint, and an embedded active Braun red-orange playback progress bar.
-private struct OneTapeDuoSpineRow: View {
-    let collection: MusicCollection
-    let artwork: UIImage?
-    let height: CGFloat
-    let isCurrent: Bool
-    let isPlaying: Bool
-    let progress: Double
-    let isPoppedOut: Bool
-    let onTap: (CGRect) -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let accent = Color(red: 0.96, green: 0.34, blue: 0.16)
-
-    private var palette: OneTapeCasePalette {
-        OneTapeCasePalette(artwork: artwork)
-    }
-
-    private var formatBadge: String {
-        let mins = collection.duration / 60.0
-        if mins <= 0 { return "C60" }
-        if mins <= 46 { return "C46" }
-        if mins <= 62 { return "C60" }
-        if mins <= 92 { return "C90" }
-        return "C120"
-    }
-
-    var body: some View {
-        GeometryReader { geo in
-            let rect = geo.frame(in: .named("duoLeftStage"))
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.72)
-                onTap(rect)
-            } label: {
-                spineBody(width: geo.size.width)
-            }
-            .buttonStyle(SpinePressStyle())
-            .accessibilityLabel("\(collection.title)，\(collection.subtitle)\(isCurrent ? "，当前在播磁带" : "")")
-            .accessibilityHint("轻点取出磁带盒查看封面与曲目")
-            .accessibilityIdentifier("duoShelf.spine.\(collection.id)")
-        }
-        .frame(height: height)
-        .opacity(isPoppedOut ? 0.20 : 1.0)
-        .scaleEffect(isPoppedOut ? 0.97 : 1.0)
-        .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.84), value: isPoppedOut)
-    }
-
-    private func spineBody(width: CGFloat) -> some View {
-        let artSide = height - 8
-        let cornerRadius: CGFloat = 6.5
-
-        return ZStack(alignment: .bottomLeading) {
-            // Base jewel-case plastic shell + J-card spine band
-            HStack(spacing: 0) {
-                // Left molded acrylic lip + square album art window
-                ZStack {
-                    if let artwork {
-                        Image(uiImage: artwork)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        palette.paperShadow
-                        Image(systemName: "recordingtape")
-                            .font(.system(size: 18, weight: .regular))
-                            .foregroundStyle(palette.ink.opacity(0.36))
-                    }
-                }
-                .frame(width: artSide, height: artSide)
-                .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
-                .padding(.leading, 5)
-                .padding(.vertical, 4)
-
-                // J-card fold crease shadow/highlight
-                HStack(spacing: 0) {
-                    Rectangle().fill(.black.opacity(0.28)).frame(width: 1)
-                    Rectangle().fill(.white.opacity(0.18)).frame(width: 0.8)
-                }
-                .padding(.vertical, 4)
-                .padding(.leading, 4)
-
-                // Main horizontal spine paper strip
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(collection.title)
-                            .font(.system(size: 13.5, weight: .bold))
-                            .foregroundStyle(palette.ink)
-                            .lineLimit(1)
-
-                        Text(collection.subtitle.isEmpty ? "未知艺人" : collection.subtitle)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(palette.ink.opacity(0.66))
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    VStack(alignment: .trailing, spacing: 3) {
-                        if isCurrent {
-                            HStack(spacing: 4) {
-                                Circle()
-                                    .fill(accent)
-                                    .frame(width: 6, height: 6)
-                                    .shadow(color: accent.opacity(isPlaying ? 0.8 : 0.2), radius: 4)
-                                Text(isPlaying ? "PLAY" : "DECK")
-                                    .font(.custom("GeistMono-Regular", size: 9))
-                                    .foregroundStyle(accent)
-                            }
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(.black.opacity(0.32), in: Capsule())
-                        } else {
-                            Text(formatBadge)
-                                .font(.custom("GeistMono-Regular", size: 9.5))
-                                .foregroundStyle(palette.ink.opacity(0.56))
-                        }
-
-                        Text("\(max(1, collection.songCount)) 首")
-                            .font(.custom("GeistMono-Regular", size: 9))
-                            .foregroundStyle(palette.ink.opacity(0.46))
-                    }
-                }
-                .padding(.leading, 10)
-                .padding(.trailing, 12)
-                .padding(.bottom, isCurrent ? 5 : 0)
-            }
-            .frame(width: width, height: height)
-            .background {
-                ZStack {
-                    LinearGradient(
-                        stops: [
-                            .init(color: palette.paper.opacity(0.96), location: 0.0),
-                            .init(color: palette.paperShadow.opacity(0.98), location: 0.72),
-                            .init(color: palette.paperShadow.opacity(0.90), location: 1.0)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    if let artwork {
-                        Image(uiImage: artwork)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: width, height: height)
-                            .blur(radius: 22)
-                            .saturation(1.22)
-                            .opacity(0.38)
-                            .clipped()
-                    }
-                    LinearGradient(
-                        colors: [.black.opacity(0.18), .black.opacity(0.06), .black.opacity(0.24)],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                }
-            }
-            .overlay {
-                acrylicPlasticSheen(cornerRadius: cornerRadius)
-            }
-
-            // Active Braun red-orange playback progress rail embedded directly on the playing spine
-            if isCurrent {
-                let clamped = min(1, max(0.02, progress))
-                let trackWidth = max(40, width - 20)
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(.black.opacity(0.34))
-                        .frame(width: trackWidth, height: 3)
-
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [accent.opacity(0.92), Color(red: 1.0, green: 0.44, blue: 0.20)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: trackWidth * clamped, height: 3)
-
-                    Circle()
-                        .fill(Color(red: 1.0, green: 0.44, blue: 0.22))
-                        .frame(width: 7, height: 7)
-                        .overlay {
-                            Circle().strokeBorder(.white.opacity(0.75), lineWidth: 0.8)
-                        }
-                        .shadow(color: accent.opacity(0.9), radius: 4)
-                        .offset(x: max(0, trackWidth * clamped - 3.5))
-                }
-                .padding(.leading, 10)
-                .padding(.bottom, 5)
-                .allowsHitTesting(false)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(
-                    isCurrent
-                        ? accent.opacity(0.55)
-                        : .white.opacity(0.18),
-                    lineWidth: isCurrent ? 1.1 : 0.75
-                )
-        }
-        .shadow(color: .black.opacity(0.55), radius: 6, y: 3)
-    }
-
-    private func acrylicPlasticSheen(cornerRadius: CGFloat) -> some View {
-        ZStack {
-            // Top sharp clear polystyrene rib highlight
-            VStack(spacing: 0) {
-                LinearGradient(
-                    colors: [.white.opacity(0.34), .white.opacity(0.06), .clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 11)
-                Spacer(minLength: 0)
-                LinearGradient(
-                    colors: [.clear, .black.opacity(0.28)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 10)
-            }
-
-            // Diagonal glass reflection stripe across the case spine
-            LinearGradient(
-                stops: [
-                    .init(color: .clear, location: 0.16),
-                    .init(color: .white.opacity(0.10), location: 0.30),
-                    .init(color: .white.opacity(0.02), location: 0.42),
-                    .init(color: .clear, location: 0.54)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-private struct SpinePressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.975 : 1.0)
-            .brightness(configuration.isPressed ? 0.05 : 0)
-            .animation(reduceMotion ? nil : .spring(response: 0.18, dampingFraction: 0.78), value: configuration.isPressed)
     }
 }

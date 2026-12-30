@@ -8,6 +8,20 @@
 
 下方的记录包含历史版本与最新迭代。记录中引用的 Evidence、Artifacts、分析与生成目录为本机资料，未随公开源码上传。
 
+## 2026-12-30 iPhone Duo 左侧凹槽接入原版 Cassette 3D 翻箱磁带架（翻页透视、机械声效与红橙进度条）
+
+针对用户反馈「展开态上下滑动缺少原版 Cassette 磁带架立体翻箱手感」，在本独立 iOS 工程内将 iPhone Duo 左/下内嵌凹槽中的 2D 平铺条列表整体替换为原版 **3D 翻箱磁带架（`OneTapeCrateView`）**（不涉及鸿蒙与网页工程）：
+
+- **3D 透视翻箱接入双屏凹槽（[`OneTapeCrateView.swift`](Stillroom/Features/OneTape/Library/OneTapeCrateView.swift)、[`OneTapeCaseArtwork.swift`](Stillroom/Features/OneTape/Library/OneTapeCaseArtwork.swift)、[`OneTapeDuoSpineShelfView.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoSpineShelfView.swift)、[`OneTapeDuoOpenPlayerView.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoOpenPlayerView.swift)、[`OneTapeDuoCaseInspectorOverlay.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoCaseInspectorOverlay.swift)、[`OneTapeRoot+Duo.swift`](Stillroom/Features/OneTape/OneTapeRoot+Duo.swift)）**：
+  - 针对展开态较矮的嵌入式凹槽（横展 `441.5×553.8 pt`、竖握 `629×374 pt`）专门校准 3D 盒宽、槽距、焦点中心与前倾让位曲线，保留直屏版原汁原味的 `OneTapeSpatialCase` 单应性立体盒投影：上方磁带后仰退远、焦点磁带近乎直立展示完整封面与 J-Card、前方磁带前倾折叠露出顶脊与亚克力侧壁；
+  - 接入 `music.handleLibraryBrowse` 物理翻箱机械咔哒音效与触觉反馈，并随当前焦点磁带实时呼吸变化暗槽环境光色；
+  - 在当前在播磁带的 J-Card 正面索引区（位于艺人名下方、不被前方折盒遮挡）与 3D 顶脊同步嵌入博朗红橙实时播放进度条与亮点头；轻点任意 3D 磁带盒时相邻盒自动让位，并从原位置及原 3D 倾角平滑弹入 `OneTapeDuoCaseInspectorOverlay` 进行 J-Card A/B 面翻面与跨屏翻盖装带。
+- **验证与未验证边界（如实记录）**：
+  - 源码检查：`node Tools/check-source.cjs` 通过（`480` 个维护代码文件，最大 `769` 行，无超 `800` 行文件）。
+  - 针对性单元测试与实机截屏核验：在 `Stillroom iPhone Duo`（`5F188CE6-0B5E-4834-9B4D-F58F2DEA98BF`，iOS 27.3）通过 **10/10** 项测试（[`OneTapeDuoAdaptationTests`](StillroomTests/OneTapeDuoAdaptationTests.swift) 6/6、[`OneTapeScreenAvailabilityTests`](StillroomTests/OneTapeScreenAvailabilityTests.swift) 4/4），并核验实机接入 `demo.navidrome.org` 50 张专辑后的横展 3D 翻箱（`60 FPS` Disco 一体机身 + 首盘 `netBloc Vol. 42` 焦点展开与 J-Card 红橙进度条 + 前方立体折脊）及陶瓷白/竖握 `669×951` 渲染快照。
+  - 模拟器部署与启动：最新本地签名 Debug 包（含 `StillroomWidget.appex`）已保留数据覆盖安装并拉起至 `Stillroom iPhone Duo`（`PID 74056`）。
+  - 未验证项：未重跑 XCUITest 及其余未改动单元测试套件；未在真实物理折叠屏设备上验证快速甩滑翻箱触觉/声效同步、铰链角连续拖动与外屏 180° 倒置握持。
+
 ## 2026-12-29 iPhone Duo 展开态「整机一体机身 + 双等高凹槽」精修与 Navidrome 演示库实机验证
 
 在双屏磁带架 + 全功能卡座的基础上，进一步将展开后的 **iPhone Duo** 升级为**一整块连续折叠硬件机身**，使全部 15 款 Metal/GPU 材质、8 色喷漆与封面融合无缝贯穿左右/上下双屏（不涉及鸿蒙与网页工程）：

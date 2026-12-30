@@ -11,6 +11,7 @@ struct OneTapeCaseArtwork: View {
     var compact = false
     var isCurrent = false
     var isPlaying = false
+    var activeProgress: Double? = nil
     /// Shifts the subtle diagonal acrylic glass reflection as a crate case tilts.
     var sheenShift: CGFloat = 0
 
@@ -162,6 +163,22 @@ struct OneTapeCaseArtwork: View {
                         .font(.system(size: 7.2 * scale, weight: .medium))
                         .foregroundStyle(palette.ink.opacity(0.64))
                         .lineLimit(2)
+
+                    if isCurrent, let progress = activeProgress {
+                        let clamped = min(1.0, max(0.04, progress))
+                        let railW = max(32, width - 21 * scale)
+                        let accent = Color(red: 0.96, green: 0.36, blue: 0.16)
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(palette.ink.opacity(0.22)).frame(width: railW, height: max(2.0, 2.8 * scale))
+                            Capsule().fill(accent).frame(width: railW * clamped, height: max(2.0, 2.8 * scale))
+                            Circle()
+                                .fill(Color(red: 1.0, green: 0.46, blue: 0.20))
+                                .frame(width: max(4.5, 6.2 * scale), height: max(4.5, 6.2 * scale))
+                                .overlay { Circle().strokeBorder(.white.opacity(0.85), lineWidth: 0.6) }
+                                .offset(x: max(0, railW * clamped - max(2.2, 3.1 * scale)))
+                        }
+                        .padding(.top, 5 * scale)
+                    }
 
                     Spacer(minLength: 0)
 
