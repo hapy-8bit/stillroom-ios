@@ -92,6 +92,26 @@ struct OneTapeCrateView: View {
                             let tapFrame = frame.offsetBy(dx: 0, dy: lowerClearance)
 
                             ZStack {
+                                // Zero-blur soft elliptical contact shadow: single GPU quad per card,
+                                // avoiding both offscreen shadow alpha passes and Gaussian blur passes.
+                                RoundedRectangle(cornerRadius: 16 * scale, style: .continuous)
+                                    .fill(
+                                        EllipticalGradient(
+                                            stops: [
+                                                .init(color: .black.opacity((duoUnibodyStyle ? 0.44 : 0.36) * (0.45 + 0.55 * focus)), location: 0.0),
+                                                .init(color: .black.opacity((duoUnibodyStyle ? 0.24 : 0.18) * (0.45 + 0.55 * focus)), location: 0.68),
+                                                .init(color: .clear, location: 1.0)
+                                            ],
+                                            center: .center,
+                                            startRadiusFraction: 0.0,
+                                            endRadiusFraction: 0.54
+                                        )
+                                    )
+                                    .frame(width: width * 1.06, height: caseHeight * 0.98)
+                                    .scaleEffect(cardScale, anchor: .top)
+                                    .offset(y: (visualOffsetY + (12 + 8 * focus) * scale))
+                                    .allowsHitTesting(false)
+
                                 OneTapeSpatialCase(
                                     collection: collection,
                                     artwork: artworks[collection.id],
@@ -104,11 +124,6 @@ struct OneTapeCrateView: View {
                                 )
                                 .frame(width: width, height: caseHeight)
                                 .scaleEffect(cardScale, anchor: .top)
-                                .shadow(
-                                    color: .black.opacity((duoUnibodyStyle ? 0.28 : 0.30) + 0.34 * focus),
-                                    radius: ((duoUnibodyStyle ? 12 : 8) + (duoUnibodyStyle ? 16 : 14) * focus) * scale,
-                                    y: ((duoUnibodyStyle ? 8 : 6) + (duoUnibodyStyle ? 11 : 9) * focus) * scale
-                                )
                                 .frame(width: width, height: slotHeight, alignment: .top)
                                 .offset(y: visualOffsetY)
                                 Color.clear
@@ -196,10 +211,11 @@ struct OneTapeSpatialCase: View, Animatable {
         set { angle = newValue }
     }
 
-    private var palette: OneTapeCasePalette { OneTapeCasePalette(artwork: artwork) }
+    private var palette: OneTapeCasePalette { OneTapeCasePalette.cached(for: artwork) }
 
     var body: some View {
-        GeometryReader { geometry in
+        let resolvedPalette = palette
+        return GeometryReader { geometry in
             let projection = OneTapeCaseProjection(width: geometry.size.width, angle: angle)
             let faceSize = CGSize(width: projection.width, height: projection.height)
             let spineSize = CGSize(width: projection.width, height: projection.thickness)
@@ -207,8 +223,8 @@ struct OneTapeSpatialCase: View, Animatable {
             let spineShade = min(0.45, dimAmount * 0.72)
 
             ZStack(alignment: .topLeading) {
-                side(projection.left, isLeading: true)
-                side(projection.right, isLeading: false)
+                side(projection.left, isLeading: true, palette: resolvedPalette)
+                side(projection.right, isLeading: false, palette: resolvedPalette)
                 OneTapeCaseArtwork(
                     collection: collection,
                     artwork: artwork,
@@ -218,10 +234,12 @@ struct OneTapeSpatialCase: View, Animatable {
                     isCurrent: isCurrent,
                     isPlaying: isPlaying,
                     activeProgress: activeProgress,
-                    sheenShift: sheenShift
+                    sheenShift: sheenShift,
+                    precomputedPalette: resolvedPalette
                 )
                 .frame(width: faceSize.width, height: faceSize.height)
                 .overlay(.black.opacity(frontShade))
+                .drawingGroup(opaque: false)
                 .projectionEffect(OneTapeCaseProjection.transform(size: faceSize,
                     corners: projection.showsFront ? projection.front : projection.back))
                 .opacity(min(1, abs(cos(angle * .pi / 180)) * 1_000))
@@ -231,10 +249,12 @@ struct OneTapeSpatialCase: View, Animatable {
                     artwork: artwork,
                     width: projection.width,
                     isCurrent: isCurrent,
-                    activeProgress: activeProgress
+                    activeProgress: activeProgress,
+                    precomputedPalette: resolvedPalette
                 )
                 .frame(width: spineSize.width, height: spineSize.height)
                 .overlay(.black.opacity(spineShade))
+                .drawingGroup(opaque: false)
                 .projectionEffect(OneTapeCaseProjection.transform(size: spineSize, corners: projection.spine))
                 // SwiftUI can draw a singular projection as identity. Hide
                 // the zero-area face so no unrotated spine flashes at 0°.
@@ -248,7 +268,7 @@ struct OneTapeSpatialCase: View, Animatable {
 
     /// 3D acrylic side walls tinted dynamically by the album cover's dominant color,
     /// with directional top-to-bottom specular shading and cover-refracted edge rims.
-    private func side(_ points: [CGPoint], isLeading: Bool) -> some View {
+    private func side(_ points: [CGPoint], isLeading: Bool, palette: OneTapeCasePalette) -> some View {
         let opacity = max(0.45, 1.0 - dimAmount * 0.55)
         return Path { path in
             path.addLines(points)
@@ -279,10 +299,11 @@ private struct OneTapeCaseSpine: View {
     let width: CGFloat
     var isCurrent = false
     var activeProgress: Double? = nil
+    var precomputedPalette: OneTapeCasePalette? = nil
 
     private var scale: CGFloat { width / 329.0 }
     private var spineHeight: CGFloat { 51.1 * scale }
-    private var palette: OneTapeCasePalette { OneTapeCasePalette(artwork: artwork) }
+    private var palette: OneTapeCasePalette { precomputedPalette ?? OneTapeCasePalette.cached(for: artwork) }
     private let accent = Color(red: 0.96, green: 0.36, blue: 0.16)
 
     var body: some View {
@@ -367,18 +388,17 @@ private struct OneTapeCaseSpine: View {
     }
 
     private var paperGrain: some View {
-        Canvas { context, size in
-            // Deterministic decorative paper grain keyed by collection identity.
-            let seed = collection.id.utf8.reduce(UInt64(0)) { ($0 &* 31) &+ UInt64($1) }
-            for index in 0..<42 {
-                let value = (seed &+ UInt64(index * 7919)) % 29
-                let x = CGFloat(index) * size.width / 42
-                let h = size.height * (0.24 + CGFloat(value) / 42)
-                context.fill(
-                    Path(CGRect(x: x, y: 0, width: scale * (value % 3 == 0 ? 2.6 : 1.0), height: h)),
-                    with: .color(.white.opacity(0.022 + Double(value % 5) * 0.007))
-                )
-            }
-        }
+        // Lightweight multi-stop paper sheen replaces per-frame 42-rect Canvas tessellation.
+        LinearGradient(
+            stops: [
+                .init(color: .white.opacity(0.05), location: 0.0),
+                .init(color: .clear, location: 0.28),
+                .init(color: .white.opacity(0.04), location: 0.56),
+                .init(color: .clear, location: 0.82),
+                .init(color: .white.opacity(0.03), location: 1.0)
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
     }
 }

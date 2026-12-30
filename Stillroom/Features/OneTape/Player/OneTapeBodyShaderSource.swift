@@ -616,33 +616,40 @@ enum OneTapeBodyShaderSource {
         float dWall;
         if (u.designSize.x > 480.0 && u.designSize.x > u.designSize.y) {
             // Wide unfolded Duo unibody (Scheme A: Left Crate, Right 1:1 Cassette Deck)
+            // Skip all 6 gear/flywheel SDFs outside the lower 58pt chin strip (~91% of screen pixels).
             float chinY = u.designSize.y - 24.0;
-            float leftHalf = u.designSize.x * 0.5;
-            col = compositeSpurGear(col, pos, float2(leftHalf + 84.0, chinY), 13.0, 14.0,  omega / 13.0, warmBrass,   lightDir);
-            col = compositeSpurGear(col, pos, float2(leftHalf + 107.5, chinY - 2.0), 10.5, 11.0, -omega / 10.5 + 2.6, brightSteel, lightDir);
-            col = compositeSpurGear(col, pos, float2(leftHalf + 129.5, chinY + 0.5), 11.5, 13.0,  omega / 11.5 + 0.9, goldBrass,   lightDir);
-            col = compositeFlywheel(col, pos, float2(leftHalf + 244.0, chinY + 1.0), 19.0, u.phase * 1.15, lightDir);
-            col = compositePulley  (col, pos, float2(leftHalf + 312.0, chinY - 1.0),  8.0, u.phase * 2.80, lightDir);
-            col = compositeFlywheel(col, pos, float2(leftHalf * 0.5, chinY + 1.0), 18.0, -u.phase * 0.95, lightDir);
+            if (pos.y > u.designSize.y - 58.0) {
+                float leftHalf = u.designSize.x * 0.5;
+                col = compositeSpurGear(col, pos, float2(leftHalf + 84.0, chinY), 13.0, 14.0,  omega / 13.0, warmBrass,   lightDir);
+                col = compositeSpurGear(col, pos, float2(leftHalf + 107.5, chinY - 2.0), 10.5, 11.0, -omega / 10.5 + 2.6, brightSteel, lightDir);
+                col = compositeSpurGear(col, pos, float2(leftHalf + 129.5, chinY + 0.5), 11.5, 13.0,  omega / 11.5 + 0.9, goldBrass,   lightDir);
+                col = compositeFlywheel(col, pos, float2(leftHalf + 244.0, chinY + 1.0), 19.0, u.phase * 1.15, lightDir);
+                col = compositePulley  (col, pos, float2(leftHalf + 312.0, chinY - 1.0),  8.0, u.phase * 2.80, lightDir);
+                col = compositeFlywheel(col, pos, float2(leftHalf * 0.5, chinY + 1.0), 18.0, -u.phase * 0.95, lightDir);
+            }
 
             dWall = -sdRoundedBox(pos - u.designSize * 0.5, u.designSize * 0.5, 55.0);
         } else if (u.designSize.x > 480.0) {
             // Upright unfolded Duo unibody (Top Crate, Bottom Horizontal Deck)
             float chinY = u.designSize.y - 24.0;
-            col = compositeSpurGear(col, pos, float2(180.0, chinY), 13.0, 14.0,  omega / 13.0, warmBrass, lightDir);
-            col = compositeSpurGear(col, pos, float2(203.5, chinY - 2.0), 10.5, 11.0, -omega / 10.5 + 2.6, brightSteel, lightDir);
-            col = compositeFlywheel(col, pos, float2(328.0, chinY), 18.0, u.phase * 1.15, lightDir);
-            col = compositePulley  (col, pos, float2(404.0, chinY - 1.0),  8.0, u.phase * 2.80, lightDir);
+            if (pos.y > u.designSize.y - 58.0) {
+                col = compositeSpurGear(col, pos, float2(180.0, chinY), 13.0, 14.0,  omega / 13.0, warmBrass, lightDir);
+                col = compositeSpurGear(col, pos, float2(203.5, chinY - 2.0), 10.5, 11.0, -omega / 10.5 + 2.6, brightSteel, lightDir);
+                col = compositeFlywheel(col, pos, float2(328.0, chinY), 18.0, u.phase * 1.15, lightDir);
+                col = compositePulley  (col, pos, float2(404.0, chinY - 1.0),  8.0, u.phase * 2.80, lightDir);
+            }
 
             dWall = -sdRoundedBox(pos - u.designSize * 0.5, u.designSize * 0.5, 55.0);
         } else {
-            col = compositeSpurGear(col, pos, float2(114.00, 637.50), 14.0, 14.0,  omega / 14.0 + 0.00000, warmBrass,   lightDir);
-            col = compositeSpurGear(col, pos, float2(138.87, 635.00), 11.0, 11.0, -omega / 11.0 + 2.62834, brightSteel, lightDir);
-            col = compositeSpurGear(col, pos, float2(162.69, 638.00), 13.0, 13.0,  omega / 13.0 + 0.90733, goldBrass,   lightDir);
-            col = compositeSpurGear(col, pos, float2(184.54, 635.50),  9.0,  9.0, -omega /  9.0 + 1.20357, satinSteel,  lightDir);
+            if (pos.y > 612.0) {
+                col = compositeSpurGear(col, pos, float2(114.00, 637.50), 14.0, 14.0,  omega / 14.0 + 0.00000, warmBrass,   lightDir);
+                col = compositeSpurGear(col, pos, float2(138.87, 635.00), 11.0, 11.0, -omega / 11.0 + 2.62834, brightSteel, lightDir);
+                col = compositeSpurGear(col, pos, float2(162.69, 638.00), 13.0, 13.0,  omega / 13.0 + 0.90733, goldBrass,   lightDir);
+                col = compositeSpurGear(col, pos, float2(184.54, 635.50),  9.0,  9.0, -omega /  9.0 + 1.20357, satinSteel,  lightDir);
 
-            col = compositeFlywheel(col, pos, float2(134.0, 838.5), 20.5, u.phase * 1.15, lightDir);
-            col = compositePulley  (col, pos, float2(212.0, 835.0),  8.4, u.phase * 2.80, lightDir);
+                col = compositeFlywheel(col, pos, float2(134.0, 838.5), 20.5, u.phase * 1.15, lightDir);
+                col = compositePulley  (col, pos, float2(212.0, 835.0),  8.4, u.phase * 2.80, lightDir);
+            }
 
             float dOuter  = -sdRoundedBox(pos - float2(196.5, 426.0), float2(196.5, 426.0), 59.0);
             float dPocket =  sdRoundedBox(pos - float2(196.505, 345.20), float2(176.955, 276.90), 19.12);

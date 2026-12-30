@@ -162,23 +162,28 @@ final class OneTapeBodyMetalEngine {
         program: OneTapeBodyShaderProgram,
         uniforms: OneTapeBodyUniforms,
         texture0: MTLTexture? = nil,
-        texture1: MTLTexture? = nil
-    ) {
+        texture1: MTLTexture? = nil,
+        completion: (@Sendable () -> Void)? = nil
+    ) -> Bool {
         guard let queue = commandQueue,
               let state = pipeline(for: program),
               let drawable = layer.nextDrawable(),
-              let commandBuffer = queue.makeCommandBuffer() else { return }
+              let commandBuffer = queue.makeCommandBuffer() else { return false }
 
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
 
-        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return false }
         encodeQuad(encoder: encoder, state: state, uniforms: uniforms, texture0: texture0, texture1: texture1)
         encoder.endEncoding()
+        if let completion {
+            commandBuffer.addCompletedHandler { _ in completion() }
+        }
         commandBuffer.present(drawable)
         commandBuffer.commit()
+        return true
     }
 
     /// Renders a cached offscreen UIImage snapshot of a Metal body program (used by
@@ -328,6 +333,7 @@ final class MetalBodyHostView: UIView {
     private var lastTexture1: MTLTexture?
     private var animatePulse = false
     private var hasRenderedFrame = false
+    private var inFlightFrames = 0
     private var displayLink: CADisplayLink?
     private var startTimestamp: CFTimeInterval = CACurrentMediaTime()
     private var thermalObservers: [NSObjectProtocol] = []
@@ -387,13 +393,27 @@ final class MetalBodyHostView: UIView {
         }
     }
 
+    private var effectiveContentsScale: CGFloat {
+        #if targetEnvironment(simulator)
+        // Unfolded Duo (951×669) spans ~2× the pixel area of straight iPhone;
+        // 1.0× on Simulator cuts virtualized GPU + IOSurface IPC traffic by 2.25×
+        // while keeping native 2.0× Retina on physical iPhones.
+        return bounds.width > 480 ? 1.0 : 1.5
+        #else
+        return 2.0
+        #endif
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        let scale = metalLayer.contentsScale
+        let scale = effectiveContentsScale
+        if metalLayer.contentsScale != scale {
+            metalLayer.contentsScale = scale
+        }
         let target = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
         if metalLayer.drawableSize != target {
             metalLayer.drawableSize = target
-            drawCurrentFrame(phase: currentPhase)
+            drawCurrentFrame(phase: currentPhase, force: true)
         }
     }
 
@@ -428,15 +448,18 @@ final class MetalBodyHostView: UIView {
         self.animatePulse = animatePulse
         syncDisplayLink()
 
-        // Avoid redundant synchronous GPU passes when SwiftUI re-evaluates an
-        // ancestor without changing shader inputs, or when the pulse display-link
-        // is already scheduled to present the updated audio energy on the next tick.
-        if hasRenderedFrame && !structuralChanged && !tiltChanged && !pulseChanged {
-            if !energyChanged || (animatePulse && displayLink != nil) {
+        // When the GPU pulse display-link is already running, let vsync pick up
+        // updated tilt/energy on the next tick instead of double-submitting out-of-phase
+        // from SwiftUI's updateUIView (which causes nextDrawable() main-thread stalls).
+        if hasRenderedFrame && !structuralChanged && !pulseChanged {
+            if animatePulse && displayLink != nil {
+                return
+            }
+            if !tiltChanged && !energyChanged {
                 return
             }
         }
-        drawCurrentFrame(phase: currentPhase)
+        drawCurrentFrame(phase: currentPhase, force: structuralChanged || !hasRenderedFrame)
     }
 
     func stopDisplayLink() {
@@ -466,12 +489,19 @@ final class MetalBodyHostView: UIView {
     }
 
     @objc private func handleDisplayLink() {
-        drawCurrentFrame(phase: currentPhase)
+        drawCurrentFrame(phase: currentPhase, force: false)
     }
 
-    private func drawCurrentFrame(phase: Float) {
+    private func drawCurrentFrame(phase: Float, force: Bool = false) {
         guard let program = lastProgram, bounds.width > 0, bounds.height > 0 else { return }
-        let scale = metalLayer.contentsScale
+        // Never stall the main thread inside layer.nextDrawable() when 2 GPU frames
+        // are already queued; skip this decorative tick so scroll & UI stay at 60 FPS.
+        if !force && inFlightFrames >= 2 { return }
+
+        let scale = effectiveContentsScale
+        if metalLayer.contentsScale != scale {
+            metalLayer.contentsScale = scale
+        }
         let target = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
         if metalLayer.drawableSize != target {
             metalLayer.drawableSize = target
@@ -485,13 +515,23 @@ final class MetalBodyHostView: UIView {
             energy: Float(min(1, max(0, lastEnergy))),
             grain: Float(lastGrain)
         )
-        OneTapeBodyMetalEngine.shared.render(
+        inFlightFrames += 1
+        let submitted = OneTapeBodyMetalEngine.shared.render(
             to: metalLayer,
             program: program,
             uniforms: uniforms,
             texture0: lastTexture0,
             texture1: lastTexture1
-        )
-        hasRenderedFrame = true
+        ) { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.inFlightFrames = max(0, self.inFlightFrames - 1)
+            }
+        }
+        if submitted {
+            hasRenderedFrame = true
+        } else {
+            inFlightFrames = max(0, inFlightFrames - 1)
+        }
     }
 }

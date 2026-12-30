@@ -8,6 +8,27 @@
 
 下方的记录包含历史版本与最新迭代。记录中引用的 Evidence、Artifacts、分析与生成目录为本机资料，未随公开源码上传。
 
+## 2026-12-30 iPhone Duo 展开态全链路帧率优化（Metal 双提交消抖、色板缓存、去模糊截帧与 3D 翻箱 GPU 扁平化）
+
+针对用户反馈展开态帧率偏低（透明机械/全息箔/Disco 下约 `33–42 FPS`），对展开态主线程与 GPU 渲染链路完成 5 项精准优化，将 4 款高负载动态机身全部拉满至 **`60 FPS`** 绿标（不涉及鸿蒙与网页工程）：
+
+- **封面色板 O(1) 缓存与播放态防重绘（[`OneTapeCaseArtwork.swift`](Stillroom/Features/OneTape/Library/OneTapeCaseArtwork.swift)、[`OneTapeDuoOpenPlayerView.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoOpenPlayerView.swift)、[`OneTapeDuoSecondaryCompanionPane.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoSecondaryCompanionPane.swift)）**：
+  - 为 `OneTapeCasePalette` 新增有界 `NSCache`（上限 `256`）并将解析结果由 `OneTapeSpatialCase` 单次透传至正反面与顶脊，彻底消除每帧 `15+` 次主线程 `CGContext` 封面位图采样；
+  - 对传入 50 专 3D 磁带架的 `tapeProgress` 按 `0.5%` 步进量化，并将 `tracksByID` 改为仅弹出详情时惰性构建，阻断播控计时器触发的无意义整架 SwiftUI diff。
+- **3D 翻箱零离屏阴影与纹理扁平化（[`OneTapeCrateView.swift`](Stillroom/Features/OneTape/Library/OneTapeCrateView.swift)）**：
+  - 以单次 GPU 绘制的柔边 `EllipticalGradient` 投影底片替换整棵 3D 投影子树的离屏 `.shadow()`；以轻量多段渐变替代每槽 42 矩形实时 `Canvas` 纸纹，并对 `OneTapeCaseArtwork` / `OneTapeCaseSpine` 启用 `.drawingGroup(opaque: false)` 在 `projectionEffect` 前完成单纹理扁平化。
+- **消除 Metal 全屏层上的 7 处实时高斯模糊截帧（[`OneTapeDuoSpineShelfView.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoSpineShelfView.swift)、[`OneTapeDuoPrimaryDeckPane.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoPrimaryDeckPane.swift)）**：
+  - 将底部悬浮胶囊与右侧竖条圆键上叠加在 `951×669` 动态 `CAMetalLayer` 之上的 7 处 `.ultraThinMaterial` 替换为零截帧高质感半透渐变磨砂材质，避免每帧重复抓取并高斯模糊整张全屏 Metal 帧缓冲。
+- **修复 Metal 双提交阻塞、非阻塞队列护栏与着色器早期剔除（[`OneTapeBodyMetalEngine.swift`](Stillroom/Features/OneTape/Player/OneTapeBodyMetalEngine.swift)、[`OneTapeBodySurface.swift`](Stillroom/Features/OneTape/Player/OneTapeBodySurface.swift)、[`OneTapeBodyShaderSource.swift`](Stillroom/Features/OneTape/Player/OneTapeBodyShaderSource.swift)、[`OneTapeTiltMonitor.swift`](Stillroom/Services/OneTapeTiltMonitor.swift)）**：
+  - 修复 `MetalBodyHostView` 在 `CADisplayLink` 运行期间又被 `OneTapeTiltMonitor` 触发同步 `drawCurrentFrame` 导致的错相双提交与 `layer.nextDrawable()` 主线程阻塞；增加 `inFlightFrames < 2` 非阻塞护栏；
+  - 模拟器展开态大画布（`width > 480`）Metal 渲染缩放降至 `1.0×`（真机保持原生 `2.0×` Retina），并将静态外框 `OneTapeFluidChassisRimOverlay` 移出倾斜监听，模拟器装饰性倾斜漂移调至 `18 Hz`；
+  - `seeThroughFragment` 对 6 组齿轮/飞轮 SDF 增加底部 `58 pt` 下巴区间早期剔除，跳过约 `91%` 屏幕像素的无用齿轮计算。
+- **验证与未验证边界（如实记录）**：
+  - 源码检查：`node Tools/check-source.cjs` 通过（`484` 个维护代码文件，最大 `785` 行，无超 `800` 行文件）。
+  - 针对性单元测试：在 `Stillroom iPhone Duo`（`5F188CE6-0B5E-4834-9B4D-F58F2DEA98BF`，iOS 27.3）通过 **13/13** 项测试（[`OneTapeDuoAdaptationTests`](StillroomTests/OneTapeDuoAdaptationTests.swift) 9/9、[`OneTapeScreenAvailabilityTests`](StillroomTests/OneTapeScreenAvailabilityTests.swift) 4/4），测试耗时由 `5.43s` 降至 `3.17s`（`-42%`）。
+  - 实机 FPS 截屏验收：最新本地签名 Debug 包已保留数据覆盖安装并拉起至 `Stillroom iPhone Duo`（`PID 93788`），实机 `--display=3` 逐张核验 **透明机械 `60 FPS`**、**Disco 镜面砖 `60 FPS`**、**暖铜拉丝 `60 FPS`** 与 **全息箔 `60 FPS`**（此前 `33–54 FPS`），画面锐度与彩色亚克力侧壁完整保持。
+  - 未验证项：未重跑 XCUITest 及其余未改动单元测试套件；未在真实物理折叠屏设备上实测持续 120Hz ProMotion 甩滑帧时与长期发热功耗。
+
 ## 2026-12-30 iPhone Duo 磁带盒 90° 顺时针出箱旋转、可交互 3D 翻面 A/B 曲目表与封面取色亚克力侧壁
 
 针对用户反馈的左侧磁带盒出箱动画简化与盒身侧壁颜色问题，在本独立 iOS 工程内补齐完整物理出箱编排、可交互 3D 翻面与专辑封面联动彩色亚克力侧壁（不涉及鸿蒙与网页工程）：

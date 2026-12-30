@@ -322,33 +322,47 @@ struct OneTapeFluidUnibodySurface: View {
     var hingeTiltBoost: CGSize = .zero
 
     var body: some View {
-        if let tiltMonitor, appearance.needsMotionTilt {
-            OneTapeFluidLiveUnibodyBridge(
-                appearance: appearance,
-                artworkColor: artworkColor,
-                artwork: artwork,
-                tiltMonitor: tiltMonitor,
-                visualization: visualization,
-                isPlaying: isPlaying,
-                size: size,
+        let isDarkShell = !OneTapeBodyFinish(appearance: appearance, artworkColor: artworkColor).isLightChassis
+        ZStack {
+            if let tiltMonitor, appearance.needsMotionTilt {
+                OneTapeFluidLiveUnibodyBridge(
+                    appearance: appearance,
+                    artworkColor: artworkColor,
+                    artwork: artwork,
+                    tiltMonitor: tiltMonitor,
+                    visualization: visualization,
+                    isPlaying: isPlaying,
+                    size: size,
+                    cornerRadius: cornerRadius,
+                    hingeTiltBoost: hingeTiltBoost
+                )
+            } else {
+                OneTapeFluidUnibodyStaticSurface(
+                    appearance: appearance,
+                    artworkColor: artworkColor,
+                    artwork: artwork,
+                    tilt: CGSize(
+                        width: OneTapeTiltMonitor.restingTilt.width + hingeTiltBoost.width,
+                        height: OneTapeTiltMonitor.restingTilt.height + hingeTiltBoost.height
+                    ),
+                    energy: 0,
+                    animatePulse: false,
+                    size: size,
+                    cornerRadius: cornerRadius
+                )
+            }
+
+            // Static studio rim overlay stays outside tilt observation so GeometryReader
+            // and perimeter strokes never re-evaluate 30×/sec during tilt updates.
+            OneTapeFluidChassisRimOverlay(
                 cornerRadius: cornerRadius,
-                hingeTiltBoost: hingeTiltBoost
-            )
-        } else {
-            OneTapeFluidUnibodyStaticSurface(
-                appearance: appearance,
-                artworkColor: artworkColor,
-                artwork: artwork,
-                tilt: CGSize(
-                    width: OneTapeTiltMonitor.restingTilt.width + hingeTiltBoost.width,
-                    height: OneTapeTiltMonitor.restingTilt.height + hingeTiltBoost.height
-                ),
-                energy: 0,
-                animatePulse: false,
-                size: size,
-                cornerRadius: cornerRadius
+                isDarkShell: isDarkShell
             )
         }
+        .frame(width: size.width, height: size.height)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -482,15 +496,8 @@ private struct OneTapeFluidUnibodyStaticSurface: View {
                         .blendMode(.softLight)
                 }
             }
-
-            OneTapeFluidChassisRimOverlay(
-                cornerRadius: cornerRadius,
-                isDarkShell: !finish.isLightChassis,
-                tilt: tilt
-            )
         }
         .frame(width: size.width, height: size.height)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

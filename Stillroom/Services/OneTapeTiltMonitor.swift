@@ -57,9 +57,9 @@ final class OneTapeTiltMonitor: ObservableObject {
                 }
             }
         } else {
-            // Simulators lack a physical gyroscope. Use a gentle visual-phase
-            // figure-eight drift so iridescent foil and mirror surfaces visibly
-            // catch studio light during preview; cancel cleanly when inactive.
+            // Simulators lack a physical gyroscope. Use a gentle 18Hz visual-phase
+            // figure-eight drift so iridescent foil and mirror surfaces catch light
+            // smoothly without saturating main-thread SwiftUI invalidation on Duo.
             let startDate = Date()
             simulatorTask?.cancel()
             simulatorTask = Task { [weak self] in
@@ -68,7 +68,7 @@ final class OneTapeTiltMonitor: ObservableObject {
                     let x = sin(elapsed * 0.72) * 0.62 + sin(elapsed * 1.44) * 0.12
                     let y = cos(elapsed * 0.56) * 0.48 - 0.10
                     self?.applySample(CGSize(width: x, height: y))
-                    try? await Task.sleep(for: .milliseconds(33))
+                    try? await Task.sleep(for: .milliseconds(55))
                 }
             }
         }

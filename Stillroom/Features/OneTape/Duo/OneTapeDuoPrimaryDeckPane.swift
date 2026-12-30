@@ -382,16 +382,25 @@ struct OneTapeDuoPrimaryDeckPane: View {
 
     @ViewBuilder
     private var railOrbBackground: some View {
+        // Frosted hardware finish avoids live UIVisualEffectView backdrop blur capture
+        // over the full-screen Metal unibody layer, keeping unfolded Duo locked at 60 FPS.
         Circle()
-            .fill(isLightChassis ? Color.white.opacity(0.62) : Color(white: 0.14).opacity(0.76))
-            .background(.ultraThinMaterial, in: Circle())
+            .fill(
+                LinearGradient(
+                    colors: isLightChassis
+                        ? [Color.white.opacity(0.86), Color(white: 0.88).opacity(0.80)]
+                        : [Color(white: 0.22).opacity(0.90), Color(white: 0.11).opacity(0.92)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
             .overlay {
                 Circle().strokeBorder(
-                    isLightChassis ? Color.white.opacity(0.84) : Color.white.opacity(0.18),
-                    lineWidth: 0.85
+                    isLightChassis ? Color.white.opacity(0.92) : Color.white.opacity(0.20),
+                    lineWidth: 0.9
                 )
             }
-            .shadow(color: .black.opacity(isLightChassis ? 0.14 : 0.42), radius: 5, y: 2.5)
+            .shadow(color: .black.opacity(isLightChassis ? 0.16 : 0.42), radius: 5, y: 2.5)
     }
 
     private func keyWithWell(_ action: OneTapeTransportAction, keyScale: CGFloat) -> some View {

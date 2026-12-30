@@ -14,6 +14,8 @@ struct OneTapeCaseArtwork: View {
     var activeProgress: Double? = nil
     /// Shifts the subtle diagonal acrylic glass reflection as a crate case tilts.
     var sheenShift: CGFloat = 0
+    /// Optional pre-resolved palette to avoid repeated lookup inside crate frames.
+    var precomputedPalette: OneTapeCasePalette? = nil
 
     var body: some View {
         GeometryReader { geometry in
@@ -37,7 +39,9 @@ struct OneTapeCaseArtwork: View {
         .allowsHitTesting(false)
     }
 
-    private var palette: OneTapeCasePalette { OneTapeCasePalette(artwork: artwork) }
+    private var palette: OneTapeCasePalette {
+        precomputedPalette ?? OneTapeCasePalette.cached(for: artwork)
+    }
 
     private var tapeFormatBadge: String {
         let minutes = collection.duration / 60.0
@@ -301,7 +305,36 @@ struct OneTapeCasePalette {
     /// Cover-tinted dark polystyrene outer frame around the J-card insert.
     let caseShellTint: Color
 
+    /// Thread-safe bounded cache preventing redundant 8×8 CGContext bitmap rasterizations
+    /// on every 60fps scroll or playback frame across the 3D crate and inspector.
+    private final class PaletteCacheBox: NSObject {
+        let palette: OneTapeCasePalette
+        init(_ palette: OneTapeCasePalette) { self.palette = palette }
+    }
+
+    private nonisolated(unsafe) static let cache: NSCache<UIImage, PaletteCacheBox> = {
+        let store = NSCache<UIImage, PaletteCacheBox>()
+        store.countLimit = 256
+        return store
+    }()
+
+    private static let placeholderPalette = OneTapeCasePalette(computingFrom: nil)
+
+    static func cached(for artwork: UIImage?) -> OneTapeCasePalette {
+        guard let artwork else { return placeholderPalette }
+        if let hit = cache.object(forKey: artwork) {
+            return hit.palette
+        }
+        let computed = OneTapeCasePalette(computingFrom: artwork)
+        cache.setObject(PaletteCacheBox(computed), forKey: artwork)
+        return computed
+    }
+
     init(artwork: UIImage?) {
+        self = Self.cached(for: artwork)
+    }
+
+    private init(computingFrom artwork: UIImage?) {
         var avgR: CGFloat = 0.48, avgG: CGFloat = 0.52, avgB: CGFloat = 0.53
         var domR: CGFloat = 0.48, domG: CGFloat = 0.52, domB: CGFloat = 0.53
 

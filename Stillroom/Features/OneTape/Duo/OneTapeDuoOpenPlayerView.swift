@@ -224,14 +224,17 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
     }
 
     private func secondaryCompanionPane(splitAxis: Axis) -> some View {
-        OneTapeDuoSecondaryCompanionPane(
+        // Quantize progress passed to the 50-album 3D crate to 0.5% steps (~1px on the
+        // J-card rail) so periodic playback timer ticks never force redundant crate diffs.
+        let quantizedCrateProgress = (tapeProgress * 200.0).rounded() / 200.0
+        return OneTapeDuoSecondaryCompanionPane(
             appearance: appearance,
             readout: readout,
             lyricsState: lyricsState,
             artwork: artwork,
             artworkColor: artworkColor,
             visualization: visualization,
-            tapeProgress: tapeProgress,
+            tapeProgress: quantizedCrateProgress,
             albums: albums,
             playlists: playlists,
             libraryTracks: libraryTracks,

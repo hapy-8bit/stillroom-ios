@@ -45,16 +45,22 @@ struct OneTapeDuoLeftHeaderBar: View {
         isLightChassis ? Color(white: 0.34) : Color.white.opacity(0.60)
     }
 
-    private var glassFill: Color {
-        isLightChassis ? Color.white.opacity(0.66) : Color(white: 0.10).opacity(0.76)
+    private var glassFill: LinearGradient {
+        LinearGradient(
+            colors: isLightChassis
+                ? [Color.white.opacity(0.84), Color(white: 0.90).opacity(0.78)]
+                : [Color(white: 0.17).opacity(0.88), Color(white: 0.09).opacity(0.90)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
     }
 
     private var glassBorder: Color {
-        isLightChassis ? Color.white.opacity(0.84) : Color.white.opacity(0.17)
+        isLightChassis ? Color.white.opacity(0.92) : Color.white.opacity(0.18)
     }
 
     private var glassShadow: Color {
-        Color.black.opacity(isLightChassis ? 0.14 : 0.44)
+        Color.black.opacity(isLightChassis ? 0.16 : 0.44)
     }
 
     var body: some View {
@@ -130,10 +136,9 @@ struct OneTapeDuoLeftHeaderBar: View {
             }
         }
         .padding(4)
-        .background(.ultraThinMaterial, in: Capsule())
         .background(glassFill, in: Capsule())
-        .overlay { Capsule().strokeBorder(glassBorder, lineWidth: 0.8) }
-        .shadow(color: glassShadow, radius: 14, y: 6)
+        .overlay { Capsule().strokeBorder(glassBorder, lineWidth: 0.85) }
+        .shadow(color: glassShadow, radius: 10, y: 4)
     }
 
     private var moreMenuButton: some View {
@@ -159,10 +164,9 @@ struct OneTapeDuoLeftHeaderBar: View {
                 .font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(primaryInk.opacity(0.88))
                 .frame(width: 36, height: 36)
-                .background(.ultraThinMaterial, in: Circle())
                 .background(glassFill, in: Circle())
-                .overlay { Circle().strokeBorder(glassBorder, lineWidth: 0.8) }
-                .shadow(color: glassShadow, radius: 14, y: 6)
+                .overlay { Circle().strokeBorder(glassBorder, lineWidth: 0.85) }
+                .shadow(color: glassShadow, radius: 10, y: 4)
                 .contentShape(Circle())
         }
         .accessibilityLabel("更多选项")
@@ -203,10 +207,9 @@ struct OneTapeDuoLeftHeaderBar: View {
         .padding(.leading, 14)
         .padding(.trailing, 7)
         .frame(height: 38)
-        .background(.ultraThinMaterial, in: Capsule())
         .background(glassFill, in: Capsule())
-        .overlay { Capsule().strokeBorder(glassBorder, lineWidth: 0.8) }
-        .shadow(color: glassShadow, radius: 14, y: 6)
+        .overlay { Capsule().strokeBorder(glassBorder, lineWidth: 0.85) }
+        .shadow(color: glassShadow, radius: 10, y: 4)
     }
 
     private func circleButton(
@@ -223,10 +226,9 @@ struct OneTapeDuoLeftHeaderBar: View {
                 .font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(primaryInk.opacity(0.88))
                 .frame(width: 36, height: 36)
-                .background(.ultraThinMaterial, in: Circle())
                 .background(glassFill, in: Circle())
-                .overlay { Circle().strokeBorder(glassBorder, lineWidth: 0.8) }
-                .shadow(color: glassShadow, radius: 14, y: 6)
+                .overlay { Circle().strokeBorder(glassBorder, lineWidth: 0.85) }
+                .shadow(color: glassShadow, radius: 10, y: 4)
                 .contentShape(Circle())
         }
         .buttonStyle(OneTapeDockPressStyle())

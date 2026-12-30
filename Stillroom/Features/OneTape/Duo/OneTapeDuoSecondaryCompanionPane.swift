@@ -65,10 +65,6 @@ struct OneTapeDuoSecondaryCompanionPane<CustomiserContent: View>: View {
         }
     }
 
-    private var tracksByID: [String: Track] {
-        Dictionary(libraryTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    }
-
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
@@ -177,7 +173,8 @@ struct OneTapeDuoSecondaryCompanionPane<CustomiserContent: View>: View {
 
                 // 3D Upright Jewel-Case Inspector strictly bounded inside this pane
                 if let inspected = inspectedCollection, !isCustomizing {
-                    let inspectedTracks = inspected.trackIDs.compactMap { tracksByID[$0] }
+                    let lookup = Dictionary(libraryTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                    let inspectedTracks = inspected.trackIDs.compactMap { lookup[$0] }
                     OneTapeDuoCaseInspectorOverlay(
                         collection: inspected,
                         tracks: inspectedTracks,
