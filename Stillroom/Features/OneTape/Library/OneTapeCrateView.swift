@@ -196,6 +196,8 @@ struct OneTapeSpatialCase: View, Animatable {
         set { angle = newValue }
     }
 
+    private var palette: OneTapeCasePalette { OneTapeCasePalette(artwork: artwork) }
+
     var body: some View {
         GeometryReader { geometry in
             let projection = OneTapeCaseProjection(width: geometry.size.width, angle: angle)
@@ -205,8 +207,8 @@ struct OneTapeSpatialCase: View, Animatable {
             let spineShade = min(0.45, dimAmount * 0.72)
 
             ZStack(alignment: .topLeading) {
-                side(projection.left)
-                side(projection.right)
+                side(projection.left, isLeading: true)
+                side(projection.right, isLeading: false)
                 OneTapeCaseArtwork(
                     collection: collection,
                     artwork: artwork,
@@ -244,15 +246,29 @@ struct OneTapeSpatialCase: View, Animatable {
         .accessibilityHidden(true)
     }
 
-    private func side(_ points: [CGPoint]) -> some View {
-        Path { path in
+    /// 3D acrylic side walls tinted dynamically by the album cover's dominant color,
+    /// with directional top-to-bottom specular shading and cover-refracted edge rims.
+    private func side(_ points: [CGPoint], isLeading: Bool) -> some View {
+        let opacity = max(0.45, 1.0 - dimAmount * 0.55)
+        return Path { path in
             path.addLines(points)
             path.closeSubpath()
         }
-        .fill(Color(white: 0.055))
+        .fill(
+            LinearGradient(
+                colors: isLeading
+                    ? [palette.caseSide.opacity(opacity), palette.caseSideDeep.opacity(opacity)]
+                    : [palette.caseSide.opacity(opacity * 0.88), palette.caseSideDeep.opacity(opacity * 0.92)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
         .overlay {
             Path { path in path.addLines(points); path.closeSubpath() }
-                .stroke(.white.opacity(max(0.06, 0.20 * (1 - dimAmount))), lineWidth: 0.7)
+                .stroke(
+                    palette.caseSideHighlight.opacity(max(0.18, 0.58 * (1 - dimAmount * 0.65))),
+                    lineWidth: 0.9
+                )
         }
     }
 }
@@ -272,7 +288,13 @@ private struct OneTapeCaseSpine: View {
     var body: some View {
         ZStack(alignment: .leading) {
             RoundedRectangle(cornerRadius: 2.5 * scale, style: .continuous)
-                .fill(Color(white: 0.038))
+                .fill(
+                    LinearGradient(
+                        colors: [palette.caseSide, palette.caseSideDeep],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
 
             // J-card paper spine strip with leading color index tab.
             HStack(spacing: 0) {
@@ -311,9 +333,12 @@ private struct OneTapeCaseSpine: View {
             .padding(.leading, 28 * scale)
             .padding(.trailing, 22 * scale)
 
-            // Clear polystyrene spine wall edge highlights.
+            // Clear album-tinted polystyrene spine wall edge highlights.
             RoundedRectangle(cornerRadius: 2.5 * scale, style: .continuous)
-                .strokeBorder(isCurrent ? accent.opacity(0.65) : .white.opacity(0.22), lineWidth: (isCurrent ? 1.2 : 0.85) * scale)
+                .strokeBorder(
+                    isCurrent ? accent.opacity(0.85) : palette.caseSideHighlight.opacity(0.55),
+                    lineWidth: (isCurrent ? 1.35 : 0.95) * scale
+                )
             Rectangle()
                 .fill(.white.opacity(0.20))
                 .frame(height: max(0.6, 1.1 * scale))

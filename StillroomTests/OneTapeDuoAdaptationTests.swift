@@ -268,6 +268,21 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
         XCTAssertEqual(OneTapeDuoReservedSnapshot.continuousFoldShadeFactor(angleRadians: rad(90), status: .closed), 0.0, accuracy: 0.001)
     }
 
+    func testCasePaletteSideColorAdaptsToAlbumArtworkHue() {
+        let warmArt = Self.makeSwatchImage(UIColor(red: 0.90, green: 0.32, blue: 0.16, alpha: 1))
+        let coolArt = Self.makeSwatchImage(UIColor(red: 0.12, green: 0.48, blue: 0.84, alpha: 1))
+        let warmPalette = OneTapeCasePalette(artwork: warmArt)
+        let coolPalette = OneTapeCasePalette(artwork: coolArt)
+
+        var wr: CGFloat = 0, wg: CGFloat = 0, wb: CGFloat = 0, wa: CGFloat = 0
+        var cr: CGFloat = 0, cg: CGFloat = 0, cb: CGFloat = 0, ca: CGFloat = 0
+        UIColor(warmPalette.caseSide).getRed(&wr, green: &wg, blue: &wb, alpha: &wa)
+        UIColor(coolPalette.caseSide).getRed(&cr, green: &cg, blue: &cb, alpha: &ca)
+
+        XCTAssertGreaterThan(wr, wb + 0.25, "Warm album cover should yield warm-red tinted case side wall")
+        XCTAssertGreaterThan(cb, cr + 0.25, "Cool album cover should yield blue tinted case side wall")
+    }
+
     @MainActor
     func testUnfoldedDuoPlayerRendersAcrossWideBookAndUprightPostures() throws {
         var appearance = OneTapeAppearance()

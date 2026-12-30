@@ -21,7 +21,7 @@ struct OneTapeCaseArtwork: View {
             let radius = max(2.2, 4.5 * scale)
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(Color(white: 0.042))
+                    .fill(palette.caseShellTint)
                 if showsFront {
                     landscapeFront(scale: scale)
                 } else {
@@ -222,15 +222,19 @@ struct OneTapeCaseArtwork: View {
                 endPoint: .bottomTrailing
             )
 
-            // Outer sharp acrylic wall refraction + recessed inner styrene lip.
+            // Outer sharp acrylic wall refraction tinted by album cover + recessed inner styrene lip.
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .strokeBorder(
                     LinearGradient(
-                        colors: [.white.opacity(0.36), .white.opacity(0.14), .white.opacity(0.24)],
+                        colors: [
+                            palette.caseSideHighlight.opacity(0.68),
+                            palette.caseSide.opacity(0.45),
+                            palette.caseSideHighlight.opacity(0.46)
+                        ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: max(0.7, 1.15 * scale)
+                    lineWidth: max(0.85, 1.35 * scale)
                 )
 
             RoundedRectangle(cornerRadius: max(1.5, radius - 1.5 * scale), style: .continuous)
@@ -288,38 +292,98 @@ struct OneTapeCasePalette {
     let accentStrip: Color
     let ink: Color
     let atmosphere: Color
+    /// Translucent acrylic side-wall & spine body color derived from the album cover.
+    let caseSide: Color
+    /// Deeper shadow tone for the lower edge of 3D jewel-case side walls.
+    let caseSideDeep: Color
+    /// Refracted specular highlight along molded acrylic corners & hinge ridges.
+    let caseSideHighlight: Color
+    /// Cover-tinted dark polystyrene outer frame around the J-card insert.
+    let caseShellTint: Color
 
     init(artwork: UIImage?) {
-        var red: CGFloat = 0.50, green: CGFloat = 0.53, blue: CGFloat = 0.52
+        var avgR: CGFloat = 0.48, avgG: CGFloat = 0.52, avgB: CGFloat = 0.53
+        var domR: CGFloat = 0.48, domG: CGFloat = 0.52, domB: CGFloat = 0.53
+
         if let image = artwork?.cgImage {
-            var pixel: [UInt8] = [0, 0, 0, 0]
-            // CGContext keeps the data pointer after initialization. Drawing
-            // and reading must stay inside the array's explicit buffer borrow.
-            pixel.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+            // Sample an 8×8 thumbnail to extract BOTH a balanced average color (for paper
+            // legibility) AND a vibrant chroma-weighted cover color (for acrylic case sides).
+            let grid = 8
+            var pixels = [UInt8](repeating: 0, count: grid * grid * 4)
+            pixels.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
                 guard let base = bytes.baseAddress,
-                      let context = CGContext(data: base, width: 1, height: 1, bitsPerComponent: 8,
-                                              bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                      let context = CGContext(data: base, width: grid, height: grid, bitsPerComponent: 8,
+                                              bytesPerRow: grid * 4, space: CGColorSpaceCreateDeviceRGB(),
                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
-                context.interpolationQuality = .low
-                context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-                red = CGFloat(bytes[0]) / 255
-                green = CGFloat(bytes[1]) / 255
-                blue = CGFloat(bytes[2]) / 255
+                context.interpolationQuality = .medium
+                context.draw(image, in: CGRect(x: 0, y: 0, width: grid, height: grid))
+            }
+
+            var sumR: CGFloat = 0, sumG: CGFloat = 0, sumB: CGFloat = 0
+            var wSumR: CGFloat = 0, wSumG: CGFloat = 0, wSumB: CGFloat = 0, wTotal: CGFloat = 0
+            let count = grid * grid
+            for idx in 0..<count {
+                let offset = idx * 4
+                let r = CGFloat(pixels[offset]) / 255.0
+                let g = CGFloat(pixels[offset + 1]) / 255.0
+                let b = CGFloat(pixels[offset + 2]) / 255.0
+                sumR += r; sumG += g; sumB += b
+
+                let maxC = max(r, max(g, b))
+                let minC = min(r, min(g, b))
+                let chroma = maxC - minC
+                let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+                // Favor saturated mid-tone cover pigments over pure black/white borders
+                let midWeight = 1.0 - min(1.0, abs(luma - 0.52) * 1.45)
+                let weight = 0.08 + chroma * chroma * 3.8 * max(0.25, midWeight)
+                wSumR += r * weight
+                wSumG += g * weight
+                wSumB += b * weight
+                wTotal += weight
+            }
+            avgR = sumR / CGFloat(count)
+            avgG = sumG / CGFloat(count)
+            avgB = sumB / CGFloat(count)
+            if wTotal > 0.001 {
+                domR = wSumR / wTotal
+                domG = wSumG / wTotal
+                domB = wSumB / wTotal
+            } else {
+                domR = avgR; domG = avgG; domB = avgB
             }
         }
-        let luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue
-        let pr = red * 0.62 + 0.16
-        let pg = green * 0.62 + 0.16
-        let pb = blue * 0.62 + 0.16
+
+        let luma = 0.2126 * avgR + 0.7152 * avgG + 0.0722 * avgB
+        let pr = avgR * 0.62 + 0.16
+        let pg = avgG * 0.62 + 0.16
+        let pb = avgB * 0.62 + 0.16
         paper = Color(red: pr, green: pg, blue: pb)
         paperShadow = Color(red: max(0, pr - 0.055), green: max(0, pg - 0.055), blue: max(0, pb - 0.055))
         accentStrip = Color(
-            red: min(1, red * 0.85 + 0.15),
-            green: min(1, green * 0.85 + 0.12),
-            blue: min(1, blue * 0.85 + 0.10)
+            red: min(1, domR * 0.88 + 0.12),
+            green: min(1, domG * 0.88 + 0.10),
+            blue: min(1, domB * 0.88 + 0.08)
         )
         ink = luma > 0.55 ? Color(white: 0.07) : Color(white: 0.94)
-        atmosphere = Color(red: red * 0.28, green: green * 0.28, blue: blue * 0.28)
+        atmosphere = Color(red: domR * 0.28, green: domG * 0.28, blue: domB * 0.28)
+
+        // Jewel-case translucent acrylic side-wall colors derived from dominant cover hue:
+        // clearly chromatic and legible as colored acrylic on both light & dark unibody finishes.
+        let sideR = min(1, max(0.08, domR * 0.74 + 0.07))
+        let sideG = min(1, max(0.08, domG * 0.74 + 0.07))
+        let sideB = min(1, max(0.08, domB * 0.74 + 0.07))
+        caseSide = Color(red: sideR, green: sideG, blue: sideB)
+        caseSideDeep = Color(red: sideR * 0.54, green: sideG * 0.54, blue: sideB * 0.54)
+        caseSideHighlight = Color(
+            red: min(1, domR * 0.62 + 0.42),
+            green: min(1, domG * 0.62 + 0.42),
+            blue: min(1, domB * 0.62 + 0.42)
+        )
+        caseShellTint = Color(
+            red: min(1, domR * 0.30 + 0.045),
+            green: min(1, domG * 0.30 + 0.045),
+            blue: min(1, domB * 0.30 + 0.045)
+        )
     }
 }
 

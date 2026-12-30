@@ -8,6 +8,23 @@
 
 下方的记录包含历史版本与最新迭代。记录中引用的 Evidence、Artifacts、分析与生成目录为本机资料，未随公开源码上传。
 
+## 2026-12-30 iPhone Duo 磁带盒 90° 顺时针出箱旋转、可交互 3D 翻面 A/B 曲目表与封面取色亚克力侧壁
+
+针对用户反馈的左侧磁带盒出箱动画简化与盒身侧壁颜色问题，在本独立 iOS 工程内补齐完整物理出箱编排、可交互 3D 翻面与专辑封面联动彩色亚克力侧壁（不涉及鸿蒙与网页工程）：
+
+- **封面高饱和主色取色与彩色亚克力盒侧壁（[`OneTapeCaseArtwork.swift`](Stillroom/Features/OneTape/Library/OneTapeCaseArtwork.swift)、[`OneTapeCrateView.swift`](Stillroom/Features/OneTape/Library/OneTapeCrateView.swift)）**：
+  - 升级 `OneTapeCasePalette` 为 `8×8` 彩度加权采样，新增 `caseSide` / `caseSideDeep` / `caseSideHighlight` / `caseShellTint` 四级透明亚克力色板；
+  - 将 3D 磁带架（`OneTapeSpatialCase`）左右倾斜侧壁、顶脊壳体（`OneTapeCaseSpine`）与盒框折光高光全部替换为随每张专辑封面动态变化的半透彩色亚克力侧壁，彻底消除死黑盒边。
+- **完整多段出箱 + 顺时针 90° 旋转 + 手势 3D 翻面 Side A/B（[`OneTapeDuoCaseInspectorOverlay.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoCaseInspectorOverlay.swift)、[`OneTapeDuoCaseVisuals.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoCaseVisuals.swift)）**：
+  - 点击左侧横躺的 3D 磁带盒时，先按原槽位倾角与尺寸原地拉起立正（`.seated → .lifted`），随后伴随 3D 侧倾露边完成**顺时针 90° 旋转（`-90° → 0°`）**平稳定格为竖版磁带盒（放回时反向翻正、逆时针 `-90°` 折回原槽位）；
+  - 竖版弹出态支持**轻点、点击翻面键或直接左右拖拽**进行 3D 实时翻面（`0° ↔ 180°`，过 90° 时动态呈现随封面取色的 `24 pt` 立体侧脊厚度 `OneTapeDuoCaseSpineEdgeView`，且与背面曲目表纵向滚动互不冲突）；
+  - 背面完整展示按 **SIDE A / SIDE B** 分栏的曲目表（含每面曲目数、时长、镜像对齐的右侧亚克力脊边与铰链卡扣），点击任意曲目自动翻正、翻开前盖并滑入右侧卡座直达播放。
+- **验证与未验证边界（如实记录）**：
+  - 源码检查：`node Tools/check-source.cjs` 通过（`484` 个维护代码文件，最大 `785` 行，无超 `800` 行文件）。
+  - 针对性单元测试与实机渲染核验：在 `Stillroom iPhone Duo`（`5F188CE6-0B5E-4834-9B4D-F58F2DEA98BF`，iOS 27.3）通过 **13/13** 项测试（[`OneTapeDuoAdaptationTests`](StillroomTests/OneTapeDuoAdaptationTests.swift) 9/9，新增 `testCasePaletteSideColorAdaptsToAlbumArtworkHue` 验证暖/冷专辑封面侧壁色相联动；[`OneTapeScreenAvailabilityTests`](StillroomTests/OneTapeScreenAvailabilityTests.swift) 4/4），核验实机透明机械机身下多专辑彩色侧壁 3D 磁带架与竖版正/反面 Side A/B 曲目表快照。
+  - 模拟器部署与启动：最新本地签名 Debug 包（含 `StillroomWidget.appex`）已保留数据覆盖安装并拉起至 `Stillroom iPhone Duo`（`PID 89655`，保留你当前选用的透明机械机身、经典白磁带与 50 张 Navidrome 演示专辑）。
+  - 未验证项：未重跑 XCUITest 及其余未改动单元测试套件；未在真实物理折叠屏硬件上实测 90° 顺时针出箱与手势连续 3D 拖拽翻面触觉反馈。
+
 ## 2026-12-30 iPhone Duo 方案 A 视觉重构：左整机直铺 3D 翻箱磁带架 · 右 1:1 卡座与 Apple 84pt 右缘竖控列（零顶栏）
 
 结合真实已上线折叠屏磁带应用（Deck-Man / Duo-Man）、双屏实拍磁带交互、GitHub iPhone Duo 开源项目与 Apple iPhone Duo `669 pt` 横展无顶栏 / 右侧 `84 pt` 竖条设计规范，在本独立 iOS 工程内完成展开态平衡重构，彻底消除此前左右反置、双排拥挤顶栏与左侧死黑矩形大洞问题（不涉及鸿蒙与网页工程）：
