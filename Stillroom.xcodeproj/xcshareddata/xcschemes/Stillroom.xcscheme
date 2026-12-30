@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "F3D7B3E1684820F9F1949BD1"
+               BlueprintIdentifier = "8D090338B83669DBFE5D9AD2"
                BuildableName = "Stillroom.app"
                BlueprintName = "Stillroom"
                ReferencedContainer = "container:Stillroom.xcodeproj">
@@ -30,7 +30,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "F3D7B3E1684820F9F1949BD1"
+            BlueprintIdentifier = "8D090338B83669DBFE5D9AD2"
             BuildableName = "Stillroom.app"
             BlueprintName = "Stillroom"
             ReferencedContainer = "container:Stillroom.xcodeproj">
@@ -41,7 +41,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "F9B145B92F9D23C8CC7C8379"
+               BlueprintIdentifier = "E550EDA35D985C12C13605F1"
                BuildableName = "StillroomTests.xctest"
                BlueprintName = "StillroomTests"
                ReferencedContainer = "container:Stillroom.xcodeproj">
@@ -51,7 +51,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "6CDCF4FE1AFB7633AA2336BA"
+               BlueprintIdentifier = "C78C123D17CF3899368A9EE4"
                BuildableName = "StillroomUITests.xctest"
                BlueprintName = "StillroomUITests"
                ReferencedContainer = "container:Stillroom.xcodeproj">
@@ -73,7 +73,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "F3D7B3E1684820F9F1949BD1"
+            BlueprintIdentifier = "8D090338B83669DBFE5D9AD2"
             BuildableName = "Stillroom.app"
             BlueprintName = "Stillroom"
             ReferencedContainer = "container:Stillroom.xcodeproj">
@@ -90,7 +90,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "F3D7B3E1684820F9F1949BD1"
+            BlueprintIdentifier = "8D090338B83669DBFE5D9AD2"
             BuildableName = "Stillroom.app"
             BlueprintName = "Stillroom"
             ReferencedContainer = "container:Stillroom.xcodeproj">

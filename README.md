@@ -8,6 +8,25 @@
 
 下方的记录包含历史版本与最新迭代。记录中引用的 Evidence、Artifacts、分析与生成目录为本机资料，未随公开源码上传。
 
+## 2026-12-30 iPhone Duo 零按钮纯手势交互、六面齐缝 3D 立体旋转亚克力盒与跨折痕左→右飞入装带
+
+针对用户明确要求「去掉竖展磁带盒底部的 3 颗浮窗按键」「补回横向旋转的真实 3D 立体盒子厚度」以及「第一次点击竖起来展示、第二次点击把磁带从左侧放到右侧」，在本独立 iOS 工程内完成六面刚体 3D 投影与跨折痕实景装带重构（不涉及鸿蒙与网页工程）：
+
+- **零底部按键 · 纯手势两段式点击（[`OneTapeDuoCaseInspectorOverlay.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoCaseInspectorOverlay.swift)、[`OneTapeDuoCaseVisuals.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoCaseVisuals.swift)）**：
+  - 彻底移除竖版磁带盒底部的翻转 / 播放 / 关闭 3 颗圆形浮窗按键，使竖展亚克力盒严格垂直居中与右侧 1:1 实体卡座等高呼应；
+  - **第一次点击**（磁带架内）拉起并顺时针旋转 `+90°` 竖向展示（带 `+34° → 0°` 3D 侧脊扫光入场）；**左右拖拽**自由 360° 3D 立体旋转查看正面、侧脊、背面 Side A/B 曲目表与合缝边；**第二次点击**磁带盒正面（或背面顶/底栏及任意具体曲目行）即刻翻盖装带；轻点盒外空白机身则逆时针 `-90°` 折回原槽位。
+- **六面齐缝刚体 3D 立体亚克力盒（[`OneTapeDuoCaseCuboid3D.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoCaseCuboid3D.swift)）**：
+  - 新增 `OneTapeDuoCaseCuboidProjection` 与遵循 `Animatable` 的 `OneTapeDuoCaseCuboidView`，按真实 Norelco 盒厚比例（`depth ≈ 0.215 × W`，约 `54–58 pt`）共享同一透视相机（`focal = 3.0 × W`）实时齐缝投影 **6 个实体面**：正面、背面 Side A/B、`56 pt` 左侧铰链侧脊（含竖排印刷专辑名/艺人/C60 纸条与两片合缝高光）、`56 pt` 右侧开合缝侧壁（透出盒内磁带壳边缘与抠手槽）及随手势轻微上下俯仰显露的顶/底透明亚克力盖；
+  - 所有投影面在 `projectionEffect` 前经 `.clipped().drawingGroup(opaque: false)` 单纹理扁平化，消除旋转子视图偏移并保持零缝隙与 `60 FPS` 顺滑拖拽。
+- **全屏无裁切跨折痕「左盒 → 右卡座」飞入装带（[`OneTapeDuoOpenPlayerView.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoOpenPlayerView.swift)、[`OneTapeDuoPrimaryDeckPane.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoPrimaryDeckPane.swift)、[`OneTapeDuoSecondaryCompanionPane.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoSecondaryCompanionPane.swift)）**：
+  - 通过 `OneTapeDuoDeckBayFrameKey` 精确回传右侧卡座凹槽坐标，在 `OneTapeDuoOpenPlayerView` 根画布（`ArrangementView` 之上）挂载 `OneTapeDuoCrossFoldTransferView`；
+  - 第二次点击时左盒透明前盖绕左轴弹开 `-112°` 露出匹配当前外观的真实磁带（`OneTapeCassetteArtwork`），随后磁带可见地从左盒起飞、带柔边投影凌空越过中缝铰链、平滑缩放到右侧 1:1 卡座尺寸并伴随刚性卡扣触觉反馈精准落轴开播，空盒同步合盖折回磁带架。
+- **验证与未验证边界（如实记录）**：
+  - 源码检查：`node Tools/check-source.cjs` 通过（`485` 个维护代码文件，最大 `785` 行，无超 `800` 行文件；新增文件经 `ruby Tools/generate-project.rb` 同步入工程）。
+  - 针对性单元测试与多角度 3D 快照核验：在 `Stillroom iPhone Duo`（`5F188CE6-0B5E-4834-9B4D-F58F2DEA98BF`，iOS 27.3）通过 **13/13** 项测试（[`OneTapeDuoAdaptationTests`](StillroomTests/OneTapeDuoAdaptationTests.swift) 9/9、[`OneTapeScreenAvailabilityTests`](StillroomTests/OneTapeScreenAvailabilityTests.swift) 4/4，耗时 `5.41s`），高分辨率目视核验零按钮正/反面、`+42°` 左侧印刷脊 3D 立体盒与 `-44°` 右侧合缝边 3D 立体盒均实现亚像素齐缝。
+  - 模拟器部署与帧率核验：最新本地签名 Debug 包已保留数据覆盖安装并拉起至 `Stillroom iPhone Duo`（`PID 57672`，保留当前透明机械机身、经典白磁带与 50 张 Navidrome 演示专辑），展开态 `--display=3` 截屏维持 **`60 FPS`** 绿标。
+  - 未验证项：未重跑 XCUITest 及其余未改动单元测试套件；未在真实物理折叠屏设备上实测连续 360° 拖拽手感与跨折痕装带真机触觉节奏。
+
 ## 2026-12-30 iPhone Duo 移除点击灰遮罩与实感注塑亚克力磁带盒光学质感精修（稳守 60 FPS）
 
 针对用户反馈「点击左侧磁带盒弹出后不应铺灰背景」以及「磁带盒透明亚克力实体质感不足」，在本独立 iOS 工程内完成透明悬浮无遮罩编排与 Norelco 注塑聚苯乙烯磁带盒（正面 / 3D 翻箱 / 背面 Side A/B）全链路材质升级（不涉及鸿蒙与网页工程）：

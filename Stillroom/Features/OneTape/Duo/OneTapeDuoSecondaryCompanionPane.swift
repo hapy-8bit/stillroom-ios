@@ -30,7 +30,7 @@ struct OneTapeDuoSecondaryCompanionPane<CustomiserContent: View>: View {
     let glassInteractionEnabled: Bool
     let splitAxis: Axis
     let isLightChassis: Bool
-    let onBeginDeckSwap: (MusicCollection, Int?) -> Void
+    let onBeginDeckSwap: (MusicCollection, Int?, CGRect) -> Void
     let onSelectQueueTrack: (Track) -> Void
     let onLoadArtwork: (MusicCollection) -> Void
     let onBrowse: (OneTapeLibraryBrowseEvent) -> Void
@@ -176,6 +176,7 @@ struct OneTapeDuoSecondaryCompanionPane<CustomiserContent: View>: View {
                     let lookup = Dictionary(libraryTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                     let inspectedTracks = inspected.trackIDs.compactMap { lookup[$0] }
                     OneTapeDuoCaseInspectorOverlay(
+                        appearance: appearance,
                         collection: inspected,
                         tracks: inspectedTracks,
                         artwork: artworks[inspected.id],

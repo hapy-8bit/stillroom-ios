@@ -64,6 +64,8 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isDeckLoadingSwap = false
+    @State private var activeCrossFoldFlight: OneTapeDuoCrossFoldFlight?
+    @State private var deckBayCanvasFrame: CGRect = .zero
     @State private var swapTask: Task<Void, Never>?
     @State private var liveHingeAngleRadians: Double?
     @State private var liveHingeStatus: OneTapeDuoHingeStatus = .unavailable
@@ -122,9 +124,27 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
                     shadeFactor: shade
                 )
 
-                // 3. Apple HIG native ArrangementView splitting Primary (Deck) & Secondary (Companion)
+                // 3. Apple HIG native ArrangementView splitting Primary (Companion) & Secondary (Deck)
                 splitArrangementContent(fallbackAxis: fallbackAxis)
                     .frame(width: containerSize.width, height: containerSize.height)
+
+                // 4. Full-canvas unclipped cross-fold flying cassette transfer (Left acrylic case → Right deck bay)
+                if let flight = activeCrossFoldFlight {
+                    OneTapeDuoCrossFoldTransferView(
+                        flight: flight,
+                        appearance: appearance,
+                        customPrint: customPrint,
+                        reduceMotion: reduceMotion
+                    )
+                    .id(flight.id)
+                    .zIndex(20)
+                }
+            }
+            .coordinateSpace(name: "duoOpenCanvas")
+            .onPreferenceChange(OneTapeDuoDeckBayFrameKey.self) { frame in
+                if frame.width > 10, frame.height > 10 {
+                    deckBayCanvasFrame = frame
+                }
             }
             .frame(width: containerSize.width, height: containerSize.height)
             .clipped()
@@ -245,7 +265,14 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
             glassInteractionEnabled: glassInteractionEnabled,
             splitAxis: splitAxis,
             isLightChassis: isLightChassis,
-            onBeginDeckSwap: performDeckSwap,
+            onBeginDeckSwap: { collection, trackIndex, sourceRect in
+                performDeckSwap(
+                    collection: collection,
+                    trackIndex: trackIndex,
+                    sourceRect: sourceRect,
+                    splitAxis: splitAxis
+                )
+            },
             onSelectQueueTrack: onSelectQueueTrack,
             onLoadArtwork: onLoadArtwork,
             onBrowse: onBrowse,
@@ -331,7 +358,12 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
 
     // MARK: - Coordinated Dual-Screen Tape Load Choreography
 
-    private func performDeckSwap(collection: MusicCollection, trackIndex: Int?) {
+    private func performDeckSwap(
+        collection: MusicCollection,
+        trackIndex: Int?,
+        sourceRect: CGRect,
+        splitAxis: Axis
+    ) {
         swapTask?.cancel()
         if reduceMotion {
             onSelectCollection(collection, trackIndex)
@@ -339,17 +371,37 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
         }
         let wasGlassClosed = !appearance.glassOpen
         if wasGlassClosed { onSetGlassOpen(true) }
+
+        let fallbackTarget = splitAxis == .horizontal
+            ? CGRect(x: 500, y: 57.6, width: 353.91, height: 553.8)
+            : CGRect(x: 57.6, y: 500, width: 553.8, height: 353.91)
+        let targetRect = deckBayCanvasFrame.width > 40 ? deckBayCanvasFrame : fallbackTarget
+
+        // Lift out outgoing deck tape and launch the real styled cassette visibly across the fold
         withAnimation(.easeIn(duration: 0.16)) {
             isDeckLoadingSwap = true
         }
+        activeCrossFoldFlight = OneTapeDuoCrossFoldFlight(
+            collection: collection,
+            readout: OneTapeCassetteReadout(
+                queueIDs: collection.trackIDs,
+                tracks: libraryTracks
+            ),
+            sourceRect: sourceRect,
+            targetRect: targetRect,
+            splitAxis: splitAxis
+        )
+
         swapTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(210))
+            // Commit the new collection right as the flying cassette touches down on the right spindles
+            try? await Task.sleep(for: .milliseconds(370))
             guard !Task.isCancelled else { return }
             onSelectCollection(collection, trackIndex)
-            try? await Task.sleep(for: .milliseconds(110))
+            try? await Task.sleep(for: .milliseconds(80))
             guard !Task.isCancelled else { return }
-            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.85)
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) {
+            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.88)
+            activeCrossFoldFlight = nil
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.80)) {
                 isDeckLoadingSwap = false
             }
             if wasGlassClosed {

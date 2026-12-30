@@ -31,7 +31,7 @@ struct OneTapeDuoCaseFrontView: View {
 
         ZStack(alignment: .topLeading) {
             // 1. Thick translucent album-colored polycarbonate outer tray body
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
+            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [palette.caseSide.opacity(0.95), palette.caseShellTint, palette.caseSideDeep],
@@ -92,8 +92,8 @@ struct OneTapeDuoCaseFrontView: View {
                     Spacer(minLength: 2)
 
                     HStack {
-                        Text("\(max(1, trackCount)) TRACKS · 滑动翻面")
-                            .font(.custom("GeistMono-Regular", size: 8.2))
+                        Text("\(max(1, trackCount)) TRACKS · 滑动翻面 · 轻点装带")
+                            .font(.custom("GeistMono-Regular", size: 7.8))
                         Spacer()
                         if let year = collection.year, (1920...2099).contains(year) {
                             Text(String(year))
@@ -140,7 +140,7 @@ struct OneTapeDuoCaseFrontView: View {
             )
         }
         .frame(width: w, height: h)
-        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
         .accessibilityLabel("\(collection.title) 磁带封面，轻点或左右滑动翻转查看 A/B 面曲目表")
     }
 }
@@ -161,6 +161,7 @@ struct OneTapeDuoCaseBackView: View {
     let caseSize: CGSize
     var specularShift: CGFloat = 0
     let onSelectTrack: (Int) -> Void
+    var onTapCaseToLoad: () -> Void = {}
 
     private let accent = Color(red: 0.96, green: 0.36, blue: 0.16)
 
@@ -175,7 +176,7 @@ struct OneTapeDuoCaseBackView: View {
 
         ZStack(alignment: .topLeading) {
             // 1. Thick translucent album-tinted polycarbonate outer rear tray
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
+            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [palette.caseSide.opacity(0.92), palette.caseShellTint, palette.caseSideDeep],
@@ -240,6 +241,8 @@ struct OneTapeDuoCaseBackView: View {
                     .padding(.horizontal, 10)
                     .padding(.top, 11)
                     .padding(.bottom, 8)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onTapCaseToLoad() }
 
                     Rectangle().fill(palette.caseSideHighlight.opacity(0.28)).frame(height: 0.7)
                         .padding(.horizontal, 10)
@@ -284,6 +287,8 @@ struct OneTapeDuoCaseBackView: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7.5)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onTapCaseToLoad() }
                 }
             }
             .frame(width: insertW, height: insertH)
@@ -312,7 +317,7 @@ struct OneTapeDuoCaseBackView: View {
             )
         }
         .frame(width: caseSize.width, height: caseSize.height)
-        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
         .accessibilityIdentifier("duoInspector.jCardTracklist")
     }
 
@@ -478,62 +483,20 @@ private struct OneTapeDuoMoldedSpineStrip: View {
     }
 }
 
-/// Solid 3D colored acrylic side wall rendered dynamically as the cassette jewel case
-/// swings through 90° during flip or clockwise rotation — showing the two-piece clamshell
-/// seam (clear front lid + album-colored back tray), bright specular ridge & spine title.
-struct OneTapeDuoCaseSpineEdgeView: View {
-    let title: String
-    let palette: OneTapeCasePalette
-    let height: CGFloat
-    let projectedThickness: CGFloat
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .white.opacity(0.75), location: 0.0),
-                            .init(color: palette.caseSideHighlight.opacity(0.92), location: 0.14),
-                            .init(color: palette.caseSide, location: 0.44),
-                            .init(color: .black.opacity(0.48), location: 0.56), // Two-piece clamshell seam
-                            .init(color: palette.caseSideDeep, location: 0.66),
-                            .init(color: palette.caseSideHighlight.opacity(0.68), location: 1.0)
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-
-            if projectedThickness > 11 {
-                Text(title.uppercased())
-                    .font(.custom("GeistMono-Regular", size: 8.5))
-                    .fontWeight(.bold)
-                    .tracking(1.6)
-                    .foregroundStyle(palette.ink.opacity(0.80))
-                    .lineLimit(1)
-                    .rotationEffect(.degrees(90))
-                    .frame(width: height * 0.72)
-                    .clipped()
-            }
-
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .strokeBorder(.white.opacity(0.58), lineWidth: 1.0)
-        }
-        .frame(width: max(1, projectedThickness), height: height - 4)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Inner smoked album-tinted tray revealed when the clamshell front cover swings open.
+/// Inner smoked album-tinted tray revealed when the clamshell front cover swings open,
+/// cradling the real styled cassette until the cross-fold flight lifts it into the right deck.
 struct OneTapeDuoCaseClamshellTray: View {
+    let appearance: OneTapeAppearance
+    let collection: MusicCollection
+    let tracks: [Track]
     let palette: OneTapeCasePalette
     let caseSize: CGSize
-    let slidingOut: Bool
-    let slideOffset: CGSize
+    let tapeHasDeparted: Bool
 
     var body: some View {
+        let nativeSize = OneTapeCassetteStandard.portraitCanvasSize
+        let innerScale = (caseSize.width * 0.84) / nativeSize.width
+
         ZStack {
             RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .fill(
@@ -545,41 +508,29 @@ struct OneTapeDuoCaseClamshellTray: View {
                 )
                 .overlay {
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(palette.caseSideHighlight.opacity(0.62), lineWidth: 1.4)
+                        .strokeBorder(palette.caseSideHighlight.opacity(0.66), lineWidth: 1.5)
                 }
 
             VStack(spacing: caseSize.height * 0.22) {
                 spindlePost
                 spindlePost
             }
-            .opacity(0.75)
+            .opacity(0.82)
 
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [palette.paper, palette.paperShadow],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+            if !tapeHasDeparted {
+                OneTapeCassetteArtwork(
+                    appearance: appearance,
+                    showsFineTexture: false,
+                    cassetteReadout: OneTapeCassetteReadout(
+                        queueIDs: collection.trackIDs,
+                        tracks: tracks
                     )
                 )
-                .frame(width: caseSize.width * 0.78, height: caseSize.height * 0.80)
-                .overlay {
-                    VStack(spacing: 28) {
-                        Circle().strokeBorder(palette.ink.opacity(0.5), lineWidth: 3).frame(width: 28, height: 28)
-                        Circle().strokeBorder(palette.ink.opacity(0.5), lineWidth: 3).frame(width: 28, height: 28)
-                    }
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(palette.caseSideHighlight.opacity(0.62), lineWidth: 1.1)
-                }
-                .shadow(color: .black.opacity(0.55), radius: 14, x: 6, y: 6)
-                .offset(
-                    x: slidingOut ? slideOffset.width : 0,
-                    y: slidingOut ? slideOffset.height : 0
-                )
-                .scaleEffect(slidingOut ? 0.94 : 1.0)
-                .opacity(slidingOut ? 0.0 : 1.0)
+                .frame(width: nativeSize.width, height: nativeSize.height)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .scaleEffect(innerScale)
+                .shadow(color: .black.opacity(0.50), radius: 10, x: 4, y: 4)
+            }
         }
         .frame(width: caseSize.width, height: caseSize.height)
     }
@@ -628,7 +579,7 @@ struct OneTapeDuoCaseAcrylicOverlay: View {
             )
 
             // 2. Thick light-piped clear polycarbonate outer bezel
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
+            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
                 .strokeBorder(
                     LinearGradient(
                         stops: [
@@ -644,7 +595,7 @@ struct OneTapeDuoCaseAcrylicOverlay: View {
                 )
 
             // 3. Recessed inner plastic wall bevel line (creates tangible 4pt wall thickness)
-            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+            RoundedRectangle(cornerRadius: 4.2, style: .continuous)
                 .inset(by: 4.5)
                 .strokeBorder(
                     LinearGradient(

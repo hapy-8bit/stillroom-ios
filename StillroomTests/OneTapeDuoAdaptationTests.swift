@@ -372,8 +372,8 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
             try data.write(to: URL(fileURLWithPath: exportDir).appendingPathComponent("duo-unibody-white.png"))
         }
 
-        // Also verify companion Display stage & 3D Case Inspector overlay render cleanly
-        // directly over light/dark unibody backgrounds (zero gray scrim!)
+        // Also verify companion Display stage & pure button-free 3D Cuboid Case Inspector
+        // directly over light/dark unibody backgrounds (Front 0°, Back 180°, plus 3D mid-spin angles!)
         let inspectorView = ZStack {
             LinearGradient(
                 colors: [Color(red: 0.87, green: 0.86, blue: 0.82), Color(red: 0.80, green: 0.79, blue: 0.75)],
@@ -391,7 +391,7 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
                 containerSize: CGSize(width: 475, height: 669),
                 isLightChassis: true,
                 initiallyPresented: true,
-                onBeginDeckSwap: { _, _ in },
+                onBeginDeckSwap: { _, _, _ in },
                 onDismiss: {}
             )
         }
@@ -399,6 +399,66 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
         let inspectorImage = try XCTUnwrap(Self.renderUIKitSnapshot(inspectorView, size: CGSize(width: 475, height: 669)))
         if let exportDir, let data = inspectorImage.pngData() {
             try data.write(to: URL(fileURLWithPath: exportDir).appendingPathComponent("duo-inspector.png"))
+        }
+
+        // Mid-spin 3D cuboid turning right (+42° yaw, -6° pitch) revealing the thick 54pt printed spine wall + bottom acrylic cap
+        let cuboidSpineView = ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.16, green: 0.18, blue: 0.21), Color(red: 0.10, green: 0.11, blue: 0.13)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            OneTapeDuoCaseInspectorOverlay(
+                collection: sampleAlbums[1],
+                tracks: Track.demos,
+                artwork: sampleArtworks["alb-2"],
+                currentTrackID: "sea",
+                isCurrentCollection: true,
+                isPlaying: true,
+                originRect: CGRect(x: 20, y: 120, width: 435, height: 68),
+                containerSize: CGSize(width: 475, height: 669),
+                isLightChassis: false,
+                initiallyPresented: true,
+                initialYawDegrees: 42,
+                initialPitchDegrees: -7,
+                onBeginDeckSwap: { _, _, _ in },
+                onDismiss: {}
+            )
+        }
+        .frame(width: 475, height: 669)
+        let cuboidSpineImage = try XCTUnwrap(Self.renderUIKitSnapshot(cuboidSpineView, size: CGSize(width: 475, height: 669)))
+        if let exportDir, let data = cuboidSpineImage.pngData() {
+            try data.write(to: URL(fileURLWithPath: exportDir).appendingPathComponent("duo-inspector-3d-spine.png"))
+        }
+
+        // Mid-spin 3D cuboid turning left (-44° yaw, +6° pitch) revealing the right clamshell opening edge & inner cassette
+        let cuboidEdgeView = ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.87, green: 0.86, blue: 0.82), Color(red: 0.80, green: 0.79, blue: 0.75)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            OneTapeDuoCaseInspectorOverlay(
+                collection: sampleAlbums[1],
+                tracks: Track.demos,
+                artwork: sampleArtworks["alb-2"],
+                currentTrackID: "sea",
+                isCurrentCollection: true,
+                isPlaying: true,
+                originRect: CGRect(x: 20, y: 120, width: 435, height: 68),
+                containerSize: CGSize(width: 475, height: 669),
+                isLightChassis: true,
+                initiallyPresented: true,
+                initialYawDegrees: -44,
+                initialPitchDegrees: 6,
+                onBeginDeckSwap: { _, _, _ in },
+                onDismiss: {}
+            )
+        }
+        .frame(width: 475, height: 669)
+        let cuboidEdgeImage = try XCTUnwrap(Self.renderUIKitSnapshot(cuboidEdgeView, size: CGSize(width: 475, height: 669)))
+        if let exportDir, let data = cuboidEdgeImage.pngData() {
+            try data.write(to: URL(fileURLWithPath: exportDir).appendingPathComponent("duo-inspector-3d-edge.png"))
         }
 
         let jCardView = ZStack {
@@ -419,7 +479,7 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
                 isLightChassis: false,
                 initiallyPresented: true,
                 initiallyShowingTracklist: true,
-                onBeginDeckSwap: { _, _ in },
+                onBeginDeckSwap: { _, _, _ in },
                 onDismiss: {}
             )
         }

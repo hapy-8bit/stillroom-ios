@@ -183,6 +183,14 @@ struct OneTapeDuoPrimaryDeckPane: View {
         .overlay {
             OneTapeRecessedBayBevelOverlay(cornerRadius: cornerRadius, isDarkShell: isDarkShell)
         }
+        .background {
+            GeometryReader { bayGeo in
+                Color.clear.preference(
+                    key: OneTapeDuoDeckBayFrameKey.self,
+                    value: bayGeo.frame(in: .named("duoOpenCanvas"))
+                )
+            }
+        }
     }
 
     private func verticalCassetteControl(side: OneTapeCassetteSide) -> some View {
