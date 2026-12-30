@@ -43,6 +43,7 @@ struct OneTapeDuoCaseInspectorOverlay: View {
     var originPitch: CGFloat = 0
     let containerSize: CGSize
     var slideDirection: SlideDirection = .towardTrailing
+    var isLightChassis: Bool = false
     var initiallyPresented: Bool = false
     var initiallyShowingTracklist: Bool = false
     let onBeginDeckSwap: (MusicCollection, Int?) -> Void
@@ -69,6 +70,7 @@ struct OneTapeDuoCaseInspectorOverlay: View {
         originPitch: CGFloat = 0,
         containerSize: CGSize,
         slideDirection: SlideDirection = .towardTrailing,
+        isLightChassis: Bool = false,
         initiallyPresented: Bool = false,
         initiallyShowingTracklist: Bool = false,
         onBeginDeckSwap: @escaping (MusicCollection, Int?) -> Void,
@@ -84,6 +86,7 @@ struct OneTapeDuoCaseInspectorOverlay: View {
         self.originPitch = originPitch
         self.containerSize = containerSize
         self.slideDirection = slideDirection
+        self.isLightChassis = isLightChassis
         self.initiallyPresented = initiallyPresented
         self.initiallyShowingTracklist = initiallyShowingTracklist
         self.onBeginDeckSwap = onBeginDeckSwap
@@ -188,32 +191,16 @@ struct OneTapeDuoCaseInspectorOverlay: View {
         }
     }
 
-    private var scrimOpacity: Double {
-        switch phase {
-        case .seated, .collapsing: 0.0
-        case .lifted, .reversingRotate: 0.50
-        case .presenting, .clamshellLoading: 0.72
-        }
-    }
-
-    private var slideOffset: CGSize {
-        switch slideDirection {
-        case .towardLeading: CGSize(width: -caseSize.width * 0.95, height: -12)
-        case .towardTrailing: CGSize(width: caseSize.width * 0.95, height: -12)
-        case .towardTop: CGSize(width: 0, height: -caseSize.height * 0.90)
-        case .towardBottom: CGSize(width: 0, height: caseSize.height * 0.90)
-        }
-    }
-
     var body: some View {
         let flipDeg = effectiveFlipDegrees
         let edgeSin = abs(sin(flipDeg * .pi / 180.0))
         let spineThickness = CGFloat(edgeSin) * 24.0
+        let liveGlareShift = CGFloat(sin(flipDeg * .pi / 180.0)) * 0.24
 
         ZStack {
-            // Dimmed studio scrim — tap outside to reverse-rotate & fold back into crate
-            Color.black.opacity(scrimOpacity)
-                .ignoresSafeArea()
+            // Transparent dismiss backdrop (zero gray/dark scrim) so the continuous unibody
+            // chassis stays 100% seamless across both halves while inspecting the floating case.
+            Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture {
                     guard phase == .presenting else { return }
@@ -221,6 +208,27 @@ struct OneTapeDuoCaseInspectorOverlay: View {
                 }
                 .accessibilityLabel("放回磁带盒")
                 .accessibilityIdentifier("duoInspector.scrim")
+
+            // Grounded soft elliptical studio shadow directly on the unibody beneath the lifted case
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(
+                    EllipticalGradient(
+                        stops: [
+                            .init(color: .black.opacity(isSeatedOrCollapsing ? 0.10 : (isLightChassis ? 0.34 : 0.56)), location: 0.0),
+                            .init(color: .black.opacity(isSeatedOrCollapsing ? 0.04 : (isLightChassis ? 0.16 : 0.28)), location: 0.62),
+                            .init(color: .clear, location: 1.0)
+                        ],
+                        center: .center,
+                        startRadiusFraction: 0.0,
+                        endRadiusFraction: 0.54
+                    )
+                )
+                .frame(width: caseSize.width * 1.18, height: caseSize.height * 1.10)
+                .rotationEffect(.degrees(currentRotationZ))
+                .scaleEffect(currentScale)
+                .position(x: currentPosition.x + 6, y: currentPosition.y + 18)
+                .opacity(phase == .collapsing ? 0 : 1)
+                .allowsHitTesting(false)
 
             // Solid 3D Upright Jewel Case with interactive Y-flip, visible colored spine edge,
             // clockwise 90° lift-out choreography, and clamshell cross-fold loader.
@@ -254,7 +262,8 @@ struct OneTapeDuoCaseInspectorOverlay: View {
                         isCurrentCollection: isCurrentCollection,
                         isPlaying: isPlaying,
                         formatBadge: formatBadge,
-                        caseSize: caseSize
+                        caseSize: caseSize,
+                        specularShift: liveGlareShift
                     )
                     .opacity(isShowingBack ? 0 : 1)
                     .allowsHitTesting(!isShowingBack)
@@ -269,6 +278,7 @@ struct OneTapeDuoCaseInspectorOverlay: View {
                         isPlaying: isPlaying,
                         formatBadge: formatBadge,
                         caseSize: caseSize,
+                        specularShift: -liveGlareShift,
                         onSelectTrack: { index in
                             triggerClamshellLoad(trackIndex: index)
                         }
@@ -290,11 +300,6 @@ struct OneTapeDuoCaseInspectorOverlay: View {
             .rotation3DEffect(.degrees(currentPitchX), axis: (x: 1, y: 0, z: 0), perspective: 0.55)
             .opacity(phase == .collapsing ? 0.12 : 1.0)
             .position(currentPosition)
-            .shadow(
-                color: .black.opacity(isSeatedOrCollapsing ? 0.24 : 0.72),
-                radius: isSeatedOrCollapsing ? 12 : 28,
-                y: isSeatedOrCollapsing ? 6 : 16
-            )
             .onTapGesture {
                 guard phase == .presenting, !isShowingBack else { return }
                 toggleFlip()
@@ -365,6 +370,29 @@ struct OneTapeDuoCaseInspectorOverlay: View {
 
     // MARK: - Bottom Action Bar
 
+    private var slideOffset: CGSize {
+        switch slideDirection {
+        case .towardLeading: CGSize(width: -caseSize.width * 0.95, height: -12)
+        case .towardTrailing: CGSize(width: caseSize.width * 0.95, height: -12)
+        case .towardTop: CGSize(width: 0, height: -caseSize.height * 0.90)
+        case .towardBottom: CGSize(width: 0, height: caseSize.height * 0.90)
+        }
+    }
+
+    private var actionOrbInk: Color {
+        isLightChassis ? Color(white: 0.14) : Color.white.opacity(0.92)
+    }
+
+    private var actionOrbFill: LinearGradient {
+        LinearGradient(
+            colors: isLightChassis
+                ? [Color.white.opacity(0.92), Color(white: 0.88).opacity(0.88)]
+                : [Color(white: 0.20).opacity(0.92), Color(white: 0.11).opacity(0.94)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
     private var actionBar: some View {
         HStack(spacing: 16) {
             // Flip Front ↔ Side A/B Back button
@@ -373,10 +401,16 @@ struct OneTapeDuoCaseInspectorOverlay: View {
             } label: {
                 Image(systemName: isShowingBack ? "photo" : "arrow.triangle.2.circlepath")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.92))
+                    .foregroundStyle(actionOrbInk)
                     .frame(width: 44, height: 44)
-                    .background(Color(white: 0.14).opacity(0.94), in: Circle())
-                    .overlay { Circle().strokeBorder(palette.caseSideHighlight.opacity(0.36), lineWidth: 0.9) }
+                    .background(actionOrbFill, in: Circle())
+                    .overlay {
+                        Circle().strokeBorder(
+                            isLightChassis ? Color.white.opacity(0.95) : palette.caseSideHighlight.opacity(0.45),
+                            lineWidth: 0.95
+                        )
+                    }
+                    .shadow(color: .black.opacity(isLightChassis ? 0.18 : 0.46), radius: 8, y: 3)
             }
             .buttonStyle(OneTapeDockPressStyle())
             .accessibilityLabel(isShowingBack ? "翻回封面" : "翻转看 A/B 面曲目表")
@@ -399,8 +433,8 @@ struct OneTapeDuoCaseInspectorOverlay: View {
                         ),
                         in: Circle()
                     )
-                    .overlay { Circle().strokeBorder(.white.opacity(0.32), lineWidth: 1) }
-                    .shadow(color: accent.opacity(0.50), radius: 14, y: 5)
+                    .overlay { Circle().strokeBorder(.white.opacity(0.36), lineWidth: 1) }
+                    .shadow(color: accent.opacity(0.48), radius: 12, y: 5)
             }
             .buttonStyle(OneTapeDockPressStyle())
             .accessibilityLabel("装入右侧卡座并播放")
@@ -412,10 +446,16 @@ struct OneTapeDuoCaseInspectorOverlay: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.88))
+                    .foregroundStyle(actionOrbInk)
                     .frame(width: 44, height: 44)
-                    .background(Color(white: 0.14).opacity(0.94), in: Circle())
-                    .overlay { Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.8) }
+                    .background(actionOrbFill, in: Circle())
+                    .overlay {
+                        Circle().strokeBorder(
+                            isLightChassis ? Color.white.opacity(0.95) : Color.white.opacity(0.22),
+                            lineWidth: 0.9
+                        )
+                    }
+                    .shadow(color: .black.opacity(isLightChassis ? 0.18 : 0.46), radius: 8, y: 3)
             }
             .buttonStyle(OneTapeDockPressStyle())
             .accessibilityLabel("放回磁带架")

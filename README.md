@@ -8,6 +8,22 @@
 
 下方的记录包含历史版本与最新迭代。记录中引用的 Evidence、Artifacts、分析与生成目录为本机资料，未随公开源码上传。
 
+## 2026-12-30 iPhone Duo 移除点击灰遮罩与实感注塑亚克力磁带盒光学质感精修（稳守 60 FPS）
+
+针对用户反馈「点击左侧磁带盒弹出后不应铺灰背景」以及「磁带盒透明亚克力实体质感不足」，在本独立 iOS 工程内完成透明悬浮无遮罩编排与 Norelco 注塑聚苯乙烯磁带盒（正面 / 3D 翻箱 / 背面 Side A/B）全链路材质升级（不涉及鸿蒙与网页工程）：
+
+- **彻底移除点击灰暗背景遮罩，保留连续一体机身直浮层次（[`OneTapeDuoCaseInspectorOverlay.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoCaseInspectorOverlay.swift)、[`OneTapeDuoSecondaryCompanionPane.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoSecondaryCompanionPane.swift)、[`OneTapeCrateView.swift`](Stillroom/Features/OneTape/Library/OneTapeCrateView.swift)）**：
+  - 删除弹出磁带盒时的 `Color.black.opacity(0.72)` 半屏灰暗遮罩，改为全透明点击放回热区（`Color.clear`），弹出期间左半屏直接显露完整无断层的一体机身（透明机械 / 陶瓷白 / 暖铜 / 全息箔 / Disco 等全部 27 款），其余未选中磁带盒完全隐退（`opacity: 0`）无残影；
+  - 在悬浮盒下方直接投射零离屏模糊的柔边 `EllipticalGradient` 桌面接触投影，并将底部「翻转 A/B · 装入播放 · 放回」圆形硬件键按 `isLightChassis` 自动切换浅色陶瓷 / 深色阳极氧化质感。
+- **Norelco 实感注塑亚克力磁带盒光学精修（[`OneTapeDuoCaseVisuals.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoCaseVisuals.swift)、[`OneTapeCaseArtwork.swift`](Stillroom/Features/OneTape/Library/OneTapeCaseArtwork.swift)、[`OneTapeCrateView.swift`](Stillroom/Features/OneTape/Library/OneTapeCrateView.swift)）**：
+  - **正面与 3D 翻箱磁带盒**：新增 `4 pt` 双壁导光亚克力厚边框与内凹倒角槽、顶部/底部折光锐利亮线、左侧 `20 pt` 独立半透铰链脊条（含 10 道防滑微棱纹、双透明铰链轴套与上下壳合缝线）、右侧注塑 J-Card 透明卡扣与抠手凹槽、内凹纸质 J-Card 腔体阴影，以及随 `flipDeg` / 滚箱倾角实时扫过的硬质斜向柔光箱高光带；
+  - **背面 Side A/B 曲目表与翻面 60 FPS**：修复背面无约束封面 `.scaledToFill()` 导致的文字截断问题，显式锁定内腔与右侧镜像 `20 pt` 铰链脊条对齐，移除翻面实时高斯模糊改为零模糊专辑取色烟熏亚克力渐变，并在曲目表后层透出注塑双圆形卷轴锁止柱与导轨加强筋。
+- **验证与未验证边界（如实记录）**：
+  - 源码检查：`node Tools/check-source.cjs` 通过（`484` 个维护代码文件，最大 `785` 行，无超 `800` 行文件）。
+  - 针对性单元测试与快照核验：在 `Stillroom iPhone Duo`（`5F188CE6-0B5E-4834-9B4D-F58F2DEA98BF`，iOS 27.3）通过 **13/13** 项测试（[`OneTapeDuoAdaptationTests`](StillroomTests/OneTapeDuoAdaptationTests.swift) 9/9、[`OneTapeScreenAvailabilityTests`](StillroomTests/OneTapeScreenAvailabilityTests.swift) 4/4，耗时 `3.52s`），逐张核验无灰背景的浅色陶瓷正面亚克力盒、深色板岩背面 Side A/B 亚克力盒（无裁切、镜像铰链脊与双轴锁止柱清晰）及陶瓷白 / 透明机械展开态磁带架。
+  - 模拟器部署与实机 FPS 核验：最新本地签名 Debug 包（含 `StillroomWidget.appex`）已保留数据覆盖安装并拉起至 `Stillroom iPhone Duo`（`PID 28273`，保留透明机械机身、经典白磁带与 50 张 Navidrome 演示专辑），实机 `--display=3` 截屏确认维持 **`60 FPS`** 绿标。
+  - 未验证项：未重跑 XCUITest 及其余未改动单元测试套件；未在真实物理折叠屏设备上实测连续拖拽 3D 翻面与亚克力扫光观感。
+
 ## 2026-12-30 iPhone Duo 展开态全链路帧率优化（Metal 双提交消抖、色板缓存、去模糊截帧与 3D 翻箱 GPU 扁平化）
 
 针对用户反馈展开态帧率偏低（透明机械/全息箔/Disco 下约 `33–42 FPS`），对展开态主线程与 GPU 渲染链路完成 5 项精准优化，将 4 款高负载动态机身全部拉满至 **`60 FPS`** 绿标（不涉及鸿蒙与网页工程）：

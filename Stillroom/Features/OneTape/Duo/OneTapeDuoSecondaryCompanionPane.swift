@@ -186,6 +186,7 @@ struct OneTapeDuoSecondaryCompanionPane<CustomiserContent: View>: View {
                         originPitch: inspectedOriginPitch,
                         containerSize: size,
                         slideDirection: isHorizontalSplit ? .towardTrailing : .towardBottom,
+                        isLightChassis: isLightChassis,
                         onBeginDeckSwap: onBeginDeckSwap,
                         onDismiss: { inspectedCollection = nil }
                     )

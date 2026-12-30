@@ -22,8 +22,15 @@ struct OneTapeCaseArtwork: View {
             let scale = geometry.size.width / 329.0
             let radius = max(2.2, 4.5 * scale)
             ZStack(alignment: .topLeading) {
+                // Thick translucent album-tinted polystyrene rear tray shell
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(palette.caseShellTint)
+                    .fill(
+                        LinearGradient(
+                            colors: [palette.caseSide.opacity(0.90), palette.caseShellTint, palette.caseSideDeep],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
                 if showsFront {
                     landscapeFront(scale: scale)
                 } else {
@@ -76,20 +83,32 @@ struct OneTapeCaseArtwork: View {
             jCardPanel(scale: scale, width: jCardWidth, height: innerHeight)
         }
         .clipShape(RoundedRectangle(cornerRadius: max(1.0, 2.0 * scale), style: .continuous))
+        // Subtle inner paper cavity shadow so the J-card sits physically recessed beneath the clear lid
+        .overlay {
+            RoundedRectangle(cornerRadius: max(1.0, 2.0 * scale), style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [.black.opacity(0.42), .clear, .white.opacity(0.14)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: max(0.8, 1.4 * scale)
+                )
+        }
         .overlay(alignment: .leading) {
             // Physical J-card vertical fold score between square art and paper spine flap.
             HStack(spacing: 0) {
                 Color.clear.frame(width: coverSide - 0.5 * scale)
                 Rectangle()
-                    .fill(.black.opacity(0.24))
-                    .frame(width: max(0.5, 0.9 * scale))
+                    .fill(.black.opacity(0.28))
+                    .frame(width: max(0.6, 1.0 * scale))
                 Rectangle()
-                    .fill(.white.opacity(0.18))
-                    .frame(width: max(0.4, 0.7 * scale))
+                    .fill(.white.opacity(0.24))
+                    .frame(width: max(0.5, 0.8 * scale))
             }
             .frame(height: innerHeight)
         }
-        .offset(x: 12 * scale, y: 8 * scale)
+        .offset(x: 13 * scale, y: 8 * scale)
     }
 
     @ViewBuilder
@@ -212,80 +231,150 @@ struct OneTapeCaseArtwork: View {
     private func plasticShellOverlay(scale: CGFloat, radius: CGFloat) -> some View {
         let shift = min(0.28, max(-0.28, sheenShift))
         return ZStack {
-            // Subtle 45-degree clear polystyrene surface specular sheen.
+            // 1. High-clarity injection-molded clear acrylic diagonal softbox reflection + sharp gloss streak
             LinearGradient(
                 stops: [
-                    .init(color: .clear, location: max(0.0, 0.14 + shift)),
-                    .init(color: .white.opacity(0.085), location: max(0.05, 0.30 + shift)),
-                    .init(color: .white.opacity(0.025), location: max(0.10, 0.42 + shift)),
-                    .init(color: .clear, location: min(1.0, 0.56 + shift)),
-                    .init(color: .white.opacity(0.045), location: min(1.0, 0.86 + shift)),
+                    .init(color: .clear, location: max(0.0, 0.07 + shift)),
+                    .init(color: .white.opacity(0.09), location: max(0.02, 0.16 + shift)),
+                    .init(color: .white.opacity(0.28), location: max(0.05, 0.21 + shift)),
+                    .init(color: .white.opacity(0.09), location: max(0.09, 0.28 + shift)),
+                    .init(color: .clear, location: min(1.0, 0.40 + shift)),
+                    .init(color: .white.opacity(0.11), location: min(1.0, 0.77 + shift)),
+                    .init(color: .white.opacity(0.03), location: min(1.0, 0.88 + shift)),
                     .init(color: .clear, location: 1.0)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
 
-            // Outer sharp acrylic wall refraction tinted by album cover + recessed inner styrene lip.
+            // 2. Subtle vertical acrylic edge glare along the left hinge channel
+            HStack(spacing: 0) {
+                LinearGradient(
+                    colors: [
+                        palette.caseSideHighlight.opacity(0.42),
+                        palette.caseSide.opacity(0.22),
+                        .black.opacity(0.38),
+                        .white.opacity(0.26)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: max(6.0, 12.5 * scale))
+                Spacer(minLength: 0)
+            }
+
+            // 3. Outer thick light-piped polystyrene bezel + recessed inner bevel wall
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .strokeBorder(
                     LinearGradient(
-                        colors: [
-                            palette.caseSideHighlight.opacity(0.68),
-                            palette.caseSide.opacity(0.45),
-                            palette.caseSideHighlight.opacity(0.46)
+                        stops: [
+                            .init(color: .white.opacity(0.76), location: 0.0),
+                            .init(color: palette.caseSideHighlight.opacity(0.72), location: 0.28),
+                            .init(color: palette.caseSide.opacity(0.42), location: 0.62),
+                            .init(color: .white.opacity(0.48), location: 1.0)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: max(0.85, 1.35 * scale)
+                    lineWidth: max(1.1, 1.8 * scale)
                 )
 
-            RoundedRectangle(cornerRadius: max(1.5, radius - 1.5 * scale), style: .continuous)
-                .inset(by: max(1.4, 3.4 * scale))
-                .strokeBorder(.white.opacity(0.10), lineWidth: max(0.5, 1.2 * scale))
+            RoundedRectangle(cornerRadius: max(1.5, radius - 1.6 * scale), style: .continuous)
+                .inset(by: max(2.2, 4.2 * scale))
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [.black.opacity(0.42), .white.opacity(0.24), .black.opacity(0.28)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: max(0.7, 1.2 * scale)
+                )
 
-            // Top specular bevel edge + right-edge subtle recessed shadow wall.
+            // 4. Razor-sharp top & bottom refractive acrylic edge catch-lights
             Rectangle()
-                .fill(.white.opacity(0.30))
-                .frame(height: max(0.45, 0.8 * scale))
-                .padding(.horizontal, 10 * scale)
+                .fill(
+                    LinearGradient(
+                        colors: [.clear, .white.opacity(0.58), .white.opacity(0.24), .clear],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .frame(height: max(0.65, 1.25 * scale))
+                .padding(.horizontal, 8 * scale)
                 .frame(maxHeight: .infinity, alignment: .top)
-                .padding(.top, max(1.0, 2.2 * scale))
+                .padding(.top, max(1.0, 2.0 * scale))
 
-            // Authentic left-edge molded clear hinge lugs (top & bottom).
+            Rectangle()
+                .fill(
+                    LinearGradient(
+                        colors: [.clear, palette.caseSideHighlight.opacity(0.36), .clear],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .frame(height: max(0.55, 1.0 * scale))
+                .padding(.horizontal, 12 * scale)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, max(1.0, 2.0 * scale))
+
+            // 5. Molded clear hinge pin lugs (top & bottom on left acrylic channel)
             VStack {
                 hingeLug(scale: scale)
                 Spacer()
                 hingeLug(scale: scale)
             }
-            .padding(.vertical, 24 * scale)
-            .padding(.leading, max(1.2, 2.2 * scale))
+            .padding(.vertical, 22 * scale)
+            .padding(.leading, max(1.5, 3.0 * scale))
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            // Right-edge dark inner tray lip + subtle thumb notch mark.
+            // 6. Molded clear J-card retainer clips & right clamshell snap recess
+            VStack {
+                retainerTab(scale: scale)
+                Spacer()
+                retainerTab(scale: scale)
+            }
+            .padding(.vertical, 34 * scale)
+            .padding(.trailing, max(2.2, 4.6 * scale))
+            .frame(maxWidth: .infinity, alignment: .trailing)
+
             Rectangle()
-                .fill(.black.opacity(0.44))
-                .frame(width: max(1.0, 2.2 * scale))
+                .fill(.black.opacity(0.46))
+                .frame(width: max(1.1, 2.2 * scale))
                 .padding(.vertical, 7 * scale)
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, max(1.2, 3.0 * scale))
+                .padding(.trailing, max(1.5, 3.2 * scale))
 
             RoundedRectangle(cornerRadius: max(0.8, 1.5 * scale))
-                .fill(.white.opacity(0.16))
-                .frame(width: max(1.0, 1.8 * scale), height: 26 * scale)
+                .fill(.white.opacity(0.32))
+                .frame(width: max(1.2, 2.2 * scale), height: 28 * scale)
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, max(1.2, 2.5 * scale))
+                .padding(.trailing, max(1.2, 2.4 * scale))
         }
     }
 
-    private func hingeLug(scale: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: max(0.6, 1.2 * scale))
-            .fill(.white.opacity(0.22))
-            .frame(width: max(1.2, 2.6 * scale), height: max(5.0, 18 * scale))
+    private func retainerTab(scale: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: max(0.6, 1.1 * scale))
+            .fill(.white.opacity(0.26))
+            .frame(width: max(2.4, 5.2 * scale), height: max(3.6, 8.5 * scale))
             .overlay {
-                RoundedRectangle(cornerRadius: max(0.6, 1.2 * scale))
-                    .stroke(.black.opacity(0.32), lineWidth: max(0.3, 0.5 * scale))
+                RoundedRectangle(cornerRadius: max(0.6, 1.1 * scale))
+                    .stroke(.black.opacity(0.30), lineWidth: max(0.35, 0.5 * scale))
+            }
+    }
+
+    private func hingeLug(scale: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: max(0.7, 1.4 * scale))
+            .fill(
+                LinearGradient(
+                    colors: [.white.opacity(0.55), palette.caseSideHighlight.opacity(0.35)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .frame(width: max(1.6, 3.4 * scale), height: max(6.0, 20 * scale))
+            .overlay {
+                RoundedRectangle(cornerRadius: max(0.7, 1.4 * scale))
+                    .stroke(.black.opacity(0.38), lineWidth: max(0.35, 0.55 * scale))
             }
     }
 }

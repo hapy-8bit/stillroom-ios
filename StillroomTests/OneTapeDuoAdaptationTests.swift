@@ -373,8 +373,13 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
         }
 
         // Also verify companion Display stage & 3D Case Inspector overlay render cleanly
+        // directly over light/dark unibody backgrounds (zero gray scrim!)
         let inspectorView = ZStack {
-            Color(white: 0.04)
+            LinearGradient(
+                colors: [Color(red: 0.87, green: 0.86, blue: 0.82), Color(red: 0.80, green: 0.79, blue: 0.75)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
             OneTapeDuoCaseInspectorOverlay(
                 collection: sampleAlbums[1],
                 tracks: Track.demos,
@@ -384,6 +389,7 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
                 isPlaying: true,
                 originRect: CGRect(x: 20, y: 120, width: 435, height: 68),
                 containerSize: CGSize(width: 475, height: 669),
+                isLightChassis: true,
                 initiallyPresented: true,
                 onBeginDeckSwap: { _, _ in },
                 onDismiss: {}
@@ -396,7 +402,11 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
         }
 
         let jCardView = ZStack {
-            Color(white: 0.04)
+            LinearGradient(
+                colors: [Color(red: 0.36, green: 0.41, blue: 0.47), Color(red: 0.28, green: 0.33, blue: 0.39)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
             OneTapeDuoCaseInspectorOverlay(
                 collection: sampleAlbums[1],
                 tracks: Track.demos,
@@ -406,6 +416,7 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
                 isPlaying: true,
                 originRect: CGRect(x: 20, y: 120, width: 435, height: 68),
                 containerSize: CGSize(width: 475, height: 669),
+                isLightChassis: false,
                 initiallyPresented: true,
                 initiallyShowingTracklist: true,
                 onBeginDeckSwap: { _, _ in },

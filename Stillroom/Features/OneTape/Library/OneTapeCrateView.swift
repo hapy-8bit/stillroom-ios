@@ -132,9 +132,9 @@ struct OneTapeCrateView: View {
                             .contentShape(Rectangle())
                             .onTapGesture { onSelect(collection, tapFrame, relative) }
                             .offset(y: selectedID != nil && selectedID != collection.id
-                                ? (frame.midY < selectedOriginY ? -140 : 140) * scale : 0)
+                                ? (frame.midY < selectedOriginY ? -150 : 150) * scale : 0)
                             .opacity(selectedID == collection.id ? (hidesSelected ? 0 : 1)
-                                : selectedID == nil ? 1 : 0.18)
+                                : selectedID == nil ? 1 : (duoUnibodyStyle ? 0.0 : 0.18))
                             .accessibilityElement(children: .ignore)
                             .accessibilityAddTraits(.isButton)
                             .accessibilityLabel("\(collection.title) by \(collection.subtitle)")
@@ -266,28 +266,47 @@ struct OneTapeSpatialCase: View, Animatable {
         .accessibilityHidden(true)
     }
 
-    /// 3D acrylic side walls tinted dynamically by the album cover's dominant color,
-    /// with directional top-to-bottom specular shading and cover-refracted edge rims.
+    /// 3D two-piece acrylic side walls tinted dynamically by the album cover's dominant hue,
+    /// showing clear outer lid refraction, tinted inner tray body, and crisp light-piped edge bevels.
     private func side(_ points: [CGPoint], isLeading: Bool, palette: OneTapeCasePalette) -> some View {
-        let opacity = max(0.45, 1.0 - dimAmount * 0.55)
-        return Path { path in
-            path.addLines(points)
-            path.closeSubpath()
-        }
-        .fill(
-            LinearGradient(
-                colors: isLeading
-                    ? [palette.caseSide.opacity(opacity), palette.caseSideDeep.opacity(opacity)]
-                    : [palette.caseSide.opacity(opacity * 0.88), palette.caseSideDeep.opacity(opacity * 0.92)],
-                startPoint: .top,
-                endPoint: .bottom
+        let opacity = max(0.50, 1.0 - dimAmount * 0.50)
+        return ZStack {
+            Path { path in
+                path.addLines(points)
+                path.closeSubpath()
+            }
+            .fill(
+                LinearGradient(
+                    stops: isLeading
+                        ? [
+                            .init(color: palette.caseSideHighlight.opacity(opacity * 0.85), location: 0.0),
+                            .init(color: palette.caseSide.opacity(opacity), location: 0.18),
+                            .init(color: palette.caseSideDeep.opacity(opacity), location: 0.78),
+                            .init(color: palette.caseSide.opacity(opacity * 0.82), location: 1.0)
+                        ]
+                        : [
+                            .init(color: palette.caseSideHighlight.opacity(opacity * 0.68), location: 0.0),
+                            .init(color: palette.caseSide.opacity(opacity * 0.90), location: 0.22),
+                            .init(color: palette.caseSideDeep.opacity(opacity * 0.96), location: 0.84),
+                            .init(color: palette.caseSide.opacity(opacity * 0.74), location: 1.0)
+                        ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
             )
-        )
-        .overlay {
+
+            // Crisp translucent light-piped refraction rim along the 3D polystyrene corner
             Path { path in path.addLines(points); path.closeSubpath() }
                 .stroke(
-                    palette.caseSideHighlight.opacity(max(0.18, 0.58 * (1 - dimAmount * 0.65))),
-                    lineWidth: 0.9
+                    LinearGradient(
+                        colors: [
+                            .white.opacity(max(0.28, 0.72 * (1 - dimAmount * 0.55))),
+                            palette.caseSideHighlight.opacity(max(0.22, 0.58 * (1 - dimAmount * 0.55)))
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1.15
                 )
         }
     }
