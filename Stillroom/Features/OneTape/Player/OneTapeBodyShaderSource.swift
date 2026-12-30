@@ -615,23 +615,24 @@ enum OneTapeBodyShaderSource {
 
         float dWall;
         if (u.designSize.x > 480.0 && u.designSize.x > u.designSize.y) {
-            // Wide unfolded Duo unibody (Primary deck left, Secondary companion bay right)
-            float chinY = u.designSize.y - 22.0;
-            col = compositeSpurGear(col, pos, float2(158.0, chinY), 13.0, 14.0,  omega / 13.0, warmBrass,   lightDir);
-            col = compositeSpurGear(col, pos, float2(181.5, chinY - 2.0), 10.5, 11.0, -omega / 10.5 + 2.6, brightSteel, lightDir);
-            col = compositeSpurGear(col, pos, float2(203.5, chinY + 0.5), 11.5, 13.0,  omega / 11.5 + 0.9, goldBrass,   lightDir);
-            col = compositeFlywheel(col, pos, float2(328.0, chinY + 1.0), 19.0, u.phase * 1.15, lightDir);
-            col = compositePulley  (col, pos, float2(396.0, chinY - 1.0),  8.0, u.phase * 2.80, lightDir);
-            col = compositeFlywheel(col, pos, float2(u.designSize.x * 0.75, chinY + 1.0), 18.0, -u.phase * 0.95, lightDir);
+            // Wide unfolded Duo unibody (Scheme A: Left Crate, Right 1:1 Cassette Deck)
+            float chinY = u.designSize.y - 24.0;
+            float leftHalf = u.designSize.x * 0.5;
+            col = compositeSpurGear(col, pos, float2(leftHalf + 84.0, chinY), 13.0, 14.0,  omega / 13.0, warmBrass,   lightDir);
+            col = compositeSpurGear(col, pos, float2(leftHalf + 107.5, chinY - 2.0), 10.5, 11.0, -omega / 10.5 + 2.6, brightSteel, lightDir);
+            col = compositeSpurGear(col, pos, float2(leftHalf + 129.5, chinY + 0.5), 11.5, 13.0,  omega / 11.5 + 0.9, goldBrass,   lightDir);
+            col = compositeFlywheel(col, pos, float2(leftHalf + 244.0, chinY + 1.0), 19.0, u.phase * 1.15, lightDir);
+            col = compositePulley  (col, pos, float2(leftHalf + 312.0, chinY - 1.0),  8.0, u.phase * 2.80, lightDir);
+            col = compositeFlywheel(col, pos, float2(leftHalf * 0.5, chinY + 1.0), 18.0, -u.phase * 0.95, lightDir);
 
             dWall = -sdRoundedBox(pos - u.designSize * 0.5, u.designSize * 0.5, 55.0);
         } else if (u.designSize.x > 480.0) {
-            // Upright unfolded Duo unibody (Primary top horizontal deck, Secondary bottom crate)
-            float bridgeY = u.designSize.y * 0.5 - 18.0;
-            col = compositeSpurGear(col, pos, float2(240.0, bridgeY), 13.0, 14.0,  omega / 13.0, warmBrass, lightDir);
-            col = compositeSpurGear(col, pos, float2(263.5, bridgeY - 2.0), 10.5, 11.0, -omega / 10.5 + 2.6, brightSteel, lightDir);
-            col = compositeFlywheel(col, pos, float2(368.0, bridgeY), 18.0, u.phase * 1.15, lightDir);
-            col = compositePulley  (col, pos, float2(436.0, bridgeY - 1.0),  8.0, u.phase * 2.80, lightDir);
+            // Upright unfolded Duo unibody (Top Crate, Bottom Horizontal Deck)
+            float chinY = u.designSize.y - 24.0;
+            col = compositeSpurGear(col, pos, float2(180.0, chinY), 13.0, 14.0,  omega / 13.0, warmBrass, lightDir);
+            col = compositeSpurGear(col, pos, float2(203.5, chinY - 2.0), 10.5, 11.0, -omega / 10.5 + 2.6, brightSteel, lightDir);
+            col = compositeFlywheel(col, pos, float2(328.0, chinY), 18.0, u.phase * 1.15, lightDir);
+            col = compositePulley  (col, pos, float2(404.0, chinY - 1.0),  8.0, u.phase * 2.80, lightDir);
 
             dWall = -sdRoundedBox(pos - u.designSize * 0.5, u.designSize * 0.5, 55.0);
         } else {

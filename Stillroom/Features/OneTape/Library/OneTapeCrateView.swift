@@ -13,6 +13,7 @@ struct OneTapeCrateView: View {
     var isPlaying = false
     var activeProgress: Double? = nil
     var tapCoordinateSpace: String = "oneTapeLibrary"
+    var duoUnibodyStyle: Bool = false
     let onSelect: (MusicCollection, CGRect, CGFloat) -> Void
     let onLoadArtwork: (MusicCollection) -> Void
     var onBrowse: (OneTapeLibraryBrowseEvent) -> Void = { _ in }
@@ -26,22 +27,45 @@ struct OneTapeCrateView: View {
         GeometryReader { viewport in
             let viewportWidth = max(0, viewport.size.width)
             let viewportHeight = max(0, viewport.size.height)
-            let isCompactBay = viewportHeight > 0 && viewportHeight < 640
-            // Calibrate 3D cassette scale & pitch so both straight iPhone (393×852)
-            // and shorter unfolded Duo recessed bays (441×554 Wide / 629×374 Upright)
-            // show a crisp hero focal case framed by reclined back & folded front cases.
-            let width: CGFloat = isCompactBay
-                ? min(max(0, viewportWidth - 46), viewportHeight * (viewportWidth > viewportHeight ? 0.72 : 0.61))
-                : min(max(0, viewportWidth - 52), 440)
+            let isCompactBay = !duoUnibodyStyle && viewportHeight > 0 && viewportHeight < 640
+            let isDuoUprightTop = duoUnibodyStyle && viewportHeight > 0 && viewportHeight < 540
+            // Calibrate 3D cassette scale & pitch across straight iPhone (393×852),
+            // Scheme A full-height Duo unibody left pane (475.5×669, matching the
+            // 353.9pt right cassette 1:1 in optical mass), and Upright top pane (669×475.5).
+            let width: CGFloat = {
+                if duoUnibodyStyle {
+                    if isDuoUprightTop {
+                        return min(max(0, viewportWidth - 110), viewportHeight * 0.72, 354)
+                    }
+                    return min(max(0, viewportWidth - 88), 366)
+                }
+                if isCompactBay {
+                    return min(max(0, viewportWidth - 46), viewportHeight * (viewportWidth > viewportHeight ? 0.72 : 0.61))
+                }
+                return min(max(0, viewportWidth - 52), 440)
+            }()
             let scale = max(0.01, width / 329.0)
-            let slotHeight = (isCompactBay ? 100.0 : 136.0) * scale
+            let slotHeight: CGFloat = {
+                if duoUnibodyStyle { return (isDuoUprightTop ? 94.0 : 112.0) * scale }
+                return (isCompactBay ? 100.0 : 136.0) * scale
+            }()
             let caseHeight = width * OneTapeCaseGeometry.portraitAspectRatio
             let anchorIndex = collections.firstIndex { $0.id == scrollID } ?? 0
-            let focalRatio: CGFloat = isCompactBay ? 0.42 : 0.45
-            let pitchSpan: CGFloat = isCompactBay ? 0.40 : 0.44
-            let topPad = isCompactBay ? max(64, viewportHeight * 0.24) : max(130, viewportHeight * 0.25)
-            let bottomPad = isCompactBay ? max(116, viewportHeight * 0.36) : max(220, viewportHeight * 0.42)
-            let clearanceFactor: CGFloat = isCompactBay ? 104.0 : 82.0
+            let focalRatio: CGFloat = duoUnibodyStyle ? (isDuoUprightTop ? 0.40 : 0.41) : (isCompactBay ? 0.42 : 0.45)
+            let pitchSpan: CGFloat = duoUnibodyStyle ? 0.41 : (isCompactBay ? 0.40 : 0.44)
+            let topPad: CGFloat = {
+                if duoUnibodyStyle {
+                    return isDuoUprightTop ? max(46, viewportHeight * 0.11) : max(76, viewportHeight * 0.125)
+                }
+                return isCompactBay ? max(64, viewportHeight * 0.24) : max(130, viewportHeight * 0.25)
+            }()
+            let bottomPad: CGFloat = {
+                if duoUnibodyStyle {
+                    return isDuoUprightTop ? max(124, viewportHeight * 0.34) : max(150, viewportHeight * 0.30)
+                }
+                return isCompactBay ? max(116, viewportHeight * 0.36) : max(220, viewportHeight * 0.42)
+            }()
+            let clearanceFactor: CGFloat = duoUnibodyStyle ? 96.0 : (isCompactBay ? 104.0 : 82.0)
 
             ScrollView(.vertical) {
                 LazyVStack(spacing: (isCompactBay ? 5.0 : 8.0) * scale) {
@@ -81,9 +105,9 @@ struct OneTapeCrateView: View {
                                 .frame(width: width, height: caseHeight)
                                 .scaleEffect(cardScale, anchor: .top)
                                 .shadow(
-                                    color: .black.opacity(0.30 + 0.34 * focus),
-                                    radius: (8 + 14 * focus) * scale,
-                                    y: (6 + 9 * focus) * scale
+                                    color: .black.opacity((duoUnibodyStyle ? 0.28 : 0.30) + 0.34 * focus),
+                                    radius: ((duoUnibodyStyle ? 12 : 8) + (duoUnibodyStyle ? 16 : 14) * focus) * scale,
+                                    y: ((duoUnibodyStyle ? 8 : 6) + (duoUnibodyStyle ? 11 : 9) * focus) * scale
                                 )
                                 .frame(width: width, height: slotHeight, alignment: .top)
                                 .offset(y: visualOffsetY)
@@ -146,9 +170,9 @@ struct OneTapeCrateView: View {
             .mask {
                 LinearGradient(stops: [
                     .init(color: .clear, location: 0),
-                    .init(color: .black, location: 0.08),
-                    .init(color: .black, location: 0.90),
-                    .init(color: .clear, location: 1)
+                    .init(color: .black, location: duoUnibodyStyle ? 0.055 : 0.08),
+                    .init(color: .black, location: duoUnibodyStyle ? 0.85 : 0.90),
+                    .init(color: .clear, location: duoUnibodyStyle ? 0.985 : 1.0)
                 ], startPoint: .top, endPoint: .bottom)
             }
         }

@@ -21,31 +21,23 @@ enum OneTapeGlowBodyShaderSource {
         float3 glow = float3(0.0);
 
         if (designSize.x > 480.0 && designSize.x > designSize.y) {
-            // Wide unfolded Duo unibody (ArrangementView horizontal split):
-            // 5-pip audio meter centered in Primary (left) deck's open top shoulder gap
+            // Wide unfolded Duo unibody (Scheme A: Left Crate, Right 1:1 Cassette Deck, zero top bars):
+            // 5-pip micro audio LEDs centered cleanly in the open 57.6pt top shoulder above Right Cassette
             float leftHalf = designSize.x * 0.5;
             for (int i = 0; i < 5; i++) {
                 float fi = float(i);
-                float2 center = float2(leftHalf * 0.45 + fi * 15.5, 35.0);
+                float2 center = float2(leftHalf + 168.0 + fi * 15.5, 29.0);
                 float d = length(pos - center);
                 float lit = smoothstep(fi * 0.19 - 0.08, fi * 0.19 + 0.14, level);
                 float pipPower = mix(0.14, 1.0, lit);
                 glow += ledCore * exp(-d * d * 0.34) * (0.95 * pipPower)
                       + ledColor * exp(-d * d * 0.018) * (0.34 * pipPower);
             }
-            // Twin symmetrical bottom-chin optical light-guides beneath Primary cassette & Secondary crate
-            float chinY = designSize.y - 22.0;
-            if (pos.x > 96.0 && pos.x < leftHalf - 34.0) {
-                float dyL = abs(pos.y - chinY);
-                float fadeL = smoothstep(106.0, 152.0, pos.x) * smoothstep(leftHalf - 44.0, leftHalf - 90.0, pos.x);
-                float travelL = 0.62 + 0.38 * sin(pos.x * 0.025 - phase * 2.5);
-                float intL = fadeL * (0.22 + energy * 0.84 * travelL);
-                glow += ledCore * exp(-dyL * dyL * 1.10) * (0.52 * intL)
-                      + ledColor * exp(-dyL * dyL * 0.050) * (0.26 * intL);
-            }
-            if (pos.x > leftHalf + 40.0 && pos.x < designSize.x - 46.0) {
+            // Subtle bottom-chin optical light-guide beneath Right Cassette Bay
+            float chinY = designSize.y - 20.0;
+            if (pos.x > leftHalf + 56.0 && pos.x < designSize.x - 116.0) {
                 float dyR = abs(pos.y - chinY);
-                float fadeR = smoothstep(leftHalf + 50.0, leftHalf + 98.0, pos.x) * smoothstep(designSize.x - 56.0, designSize.x - 104.0, pos.x);
+                float fadeR = smoothstep(leftHalf + 66.0, leftHalf + 114.0, pos.x) * smoothstep(designSize.x - 126.0, designSize.x - 174.0, pos.x);
                 float travelR = 0.62 + 0.38 * sin(pos.x * 0.025 - phase * 2.7);
                 float intR = fadeR * (0.22 + energy * 0.84 * travelR);
                 glow += ledCore * exp(-dyR * dyR * 1.10) * (0.52 * intR)
@@ -66,11 +58,11 @@ enum OneTapeGlowBodyShaderSource {
         }
 
         if (designSize.x > 480.0) {
-            // Upright unfolded Duo unibody (ArrangementView vertical split):
-            // 5-pip meter in Primary top shoulder + bottom chin slit
+            // Upright unfolded Duo unibody (Top Crate, Bottom Horizontal Deck):
+            // 5-pip meter in top shoulder + bottom chin slit
             for (int i = 0; i < 5; i++) {
                 float fi = float(i);
-                float2 center = float2(designSize.x * 0.37 + fi * 15.5, 35.0);
+                float2 center = float2(designSize.x * 0.45 + fi * 15.5, 24.0);
                 float d = length(pos - center);
                 float lit = smoothstep(fi * 0.19 - 0.08, fi * 0.19 + 0.14, level);
                 float pipPower = mix(0.14, 1.0, lit);

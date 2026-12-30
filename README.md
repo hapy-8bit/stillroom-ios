@@ -8,6 +8,25 @@
 
 下方的记录包含历史版本与最新迭代。记录中引用的 Evidence、Artifacts、分析与生成目录为本机资料，未随公开源码上传。
 
+## 2026-12-30 iPhone Duo 方案 A 视觉重构：左整机直铺 3D 翻箱磁带架 · 右 1:1 卡座与 Apple 84pt 右缘竖控列（零顶栏）
+
+结合真实已上线折叠屏磁带应用（Deck-Man / Duo-Man）、双屏实拍磁带交互、GitHub iPhone Duo 开源项目与 Apple iPhone Duo `669 pt` 横展无顶栏 / 右侧 `84 pt` 竖条设计规范，在本独立 iOS 工程内完成展开态平衡重构，彻底消除此前左右反置、双排拥挤顶栏与左侧死黑矩形大洞问题（不涉及鸿蒙与网页工程）：
+
+- **回归「左翻阅 · 右播放 / 上翻阅 · 下桌面卡座」视觉均衡（[`OneTapeDuoOpenPlayerView.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoOpenPlayerView.swift)、[`OneTapeDuoSecondaryCompanionPane.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoSecondaryCompanionPane.swift)、[`OneTapeDuoPrimaryDeckPane.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoPrimaryDeckPane.swift)、[`OneTapeDuoCaseInspectorOverlay.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoCaseInspectorOverlay.swift)）**：
+  - 将 `ArrangementView(primary:secondary:)` 校准为 **Primary（左/上）= 翻阅磁带 / 副屏 / 歌词**、**Secondary（右/下）= 1:1 物理卡座 + 右缘竖向播控列**，横展态自然贴合左库右播直觉，竖握桌面态形成上选带、下横置立体声卡座的稳态桌面布局；同时修正竖握态中缝折痕轴向判断，使连续折痕阴影精准贴合水平铰链线；
+  - 3D 盒详情仍严格限定在翻阅单屏内，跨屏翻盖装带按分栏方向平滑向右（横展）或向下（竖握）滑入卡座。
+- **方案 A 整机直铺 3D 翻箱 + 零顶部横栏（[`OneTapeCrateView.swift`](Stillroom/Features/OneTape/Library/OneTapeCrateView.swift)、[`OneTapeDuoSpineShelfView.swift`](Stillroom/Features/OneTape/Duo/OneTapeDuoSpineShelfView.swift)）**：
+  - 彻底移除左屏死黑大框凹槽与双屏顶部横向工具栏，让全部 27 款连续一体机身（陶瓷白、暖铜、Disco、全息箔、透明机械、经典黑等）直接作为左屏底板承托放大至 `366 pt` 宽的 3D 立体翻箱磁带盒（与右侧 `353.91 pt` 实体磁带体量 1:1 呼应，投下真实多层次立体阴影并配上下柔边渐隐）；
+  - 仅在左屏底部保留一颗轻盈自适应 Liquid Glass 胶囊（`磁带架 | 副屏 | 歌词` ＋ 搜索 / 导入 / 更多菜单），副屏与同步歌词自动落入圆角毛玻璃工作室卡片保证 27 款机身均清晰可读。
+- **右侧 `84 pt` 竖向控制列与着色器重校准（[`OneTapeGlowBodyShaderSource.swift`](Stillroom/Features/OneTape/Player/OneTapeGlowBodyShaderSource.swift)、[`OneTapeBodyShaderSource.swift`](Stillroom/Features/OneTape/Player/OneTapeBodyShaderSource.swift)、[`OneTapeRoot.swift`](Stillroom/Features/OneTape/OneTapeRoot.swift)）**：
+  - 右半屏 1:1 实体磁带仓垂直居中（上下各留 `57.6 pt` 纯净一体肩部），右侧外缘竖向排列：上方博朗橙自定义 / 3D 翻面 / 设置圆键 → 中部铣槽模式键 → 下方 3 颗 CNC 实体播控键，与合盖外屏右手拇指位置保持 100% 连续；
+  - 校准暖铜/暗铜/暗光/薄荷光 5 点音频 LED 居中落位右侧顶部纯净肩部，透明机械啮合黄铜齿轮与飞轮落位右卡座底部连续下巴。
+- **验证与未验证边界（如实记录）**：
+  - 源码检查：`node Tools/check-source.cjs` 通过（`483` 个维护代码文件，最大 `785` 行，无超 `800` 行文件）。
+  - 针对性单元测试与实机渲染核验：在 `Stillroom iPhone Duo`（`5F188CE6-0B5E-4834-9B4D-F58F2DEA98BF`，iOS 27.3）通过 **12/12** 项测试（[`OneTapeDuoAdaptationTests`](StillroomTests/OneTapeDuoAdaptationTests.swift) 8/8、[`OneTapeScreenAvailabilityTests`](StillroomTests/OneTapeScreenAvailabilityTests.swift) 4/4），逐张核验接入 `demo.navidrome.org` 50 张真实专辑后的实机截屏（陶瓷白 `60 FPS`、暖铜 5 点肩部 LED `52 FPS`、全息箔、透明机械底部齿轮 `56 FPS`、Disco 镜面砖）以及书本半开折痕阴影与 `669×951` 竖握桌面态渲染快照。
+  - 模拟器部署与启动：最新本地签名 Debug 包（含 `StillroomWidget.appex`）已保留数据覆盖安装并拉起至 `Stillroom iPhone Duo`（`PID 86685`，50 张 Navidrome 演示专辑与 Disco 外观完整保留）。
+  - 未验证项：未重跑 XCUITest 及其余未改动单元测试套件；未在真实物理折叠屏设备上验证 `onHingeChange` 连续弯折阻尼光影、外屏 180° 倒置实机 `.occlusion` 回报及真机触控手感。
+
 ## 2026-12-30 按 Apple iPhone Duo 设计指南（HIG）与 iOS 27.1+ 原生 `ArrangementView` 重构折叠屏架构
 
 依据 Apple 官方 **iPhone Duo Human Interface Guidelines** 与本机 Xcode iOS 27.3 SDK 原生折叠屏接口，在本独立 iOS 工程内全面重构 iPhone Duo 展开态与外屏避让架构，去除硬编码单机像素坐标、折痕中缝位置与跨折痕自绘弹窗，保留 Stillroom 全部 27 款一体机身材质与原版 3D 翻箱磁带架（不涉及鸿蒙与网页工程）：

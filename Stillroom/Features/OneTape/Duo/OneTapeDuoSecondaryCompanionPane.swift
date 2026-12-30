@@ -1,12 +1,17 @@
 import SwiftUI
 import UIKit
 
-/// Secondary pane inside Apple's iOS 27.1+ `ArrangementView` on iPhone Duo:
-/// houses the adaptive companion header (`磁带架 | 副屏 | 歌词`, search, insights, import),
-/// the flush recessed dark studio trough containing Stillroom's original 3D flipping
-/// Cassette Crate (`OneTapeCrateView`), Precision Companion Display (`OneTapeDisplay`),
-/// Inline Synced Lyrics, or In-Place Studio Customiser, plus the 3D Case Inspector
-/// strictly contained inside this pane (never straddling the center `.division` fold).
+/// Left (Horizontal Wide/Book) / Top (Vertical Upright/Laptop) companion pane inside
+/// Apple's iOS 27.1+ `ArrangementView` on iPhone Duo (Scheme A):
+/// - Zero top toolbar and zero recessed black hole: the continuous unibody chassis
+///   material flows directly underneath the full-height 3D flipping Cassette Crate
+///   (`OneTapeCrateView`), giving 1:1 optical mass parity with the adjacent cassette deck.
+/// - Whisper-light floating bottom Liquid Glass dock switches `磁带架 | 副屏 | 歌词`,
+///   opens search/import, and reaches Insights & Playlists without cluttering the top edge.
+/// - Companion Display, Inline Lyrics, and In-Place Customiser sit inside sleek frosted
+///   studio cards so text and LCD readouts remain razor-sharp over all 27 finishes.
+/// - 3D Case Inspector stays strictly within this pane (never straddling `.division`),
+///   sliding loaded tapes rightward (Wide) or downward (Upright) across the fold into the deck.
 struct OneTapeDuoSecondaryCompanionPane<CustomiserContent: View>: View {
     let appearance: OneTapeAppearance
     let readout: OneTapePlaybackReadout
@@ -49,7 +54,6 @@ struct OneTapeDuoSecondaryCompanionPane<CustomiserContent: View>: View {
     @State private var crateScrollID: String?
 
     private var isHorizontalSplit: Bool { splitAxis == .horizontal }
-    private var isDarkShell: Bool { !isLightChassis }
 
     private var filteredCollections: [MusicCollection] {
         let base = (showPlaylists && !playlists.isEmpty) ? playlists : (albums.isEmpty ? playlists : albums)
@@ -69,35 +73,92 @@ struct OneTapeDuoSecondaryCompanionPane<CustomiserContent: View>: View {
         GeometryReader { proxy in
             let size = proxy.size
             let reserved = OneTapeDuoReservedRegionReader.snapshot(from: proxy)
-            let topAvoid = reserved.topBarHorizontalAvoidance(
-                in: size,
-                barTopY: 14,
-                barHeight: 42,
-                baseInset: 16,
-                clearanceGap: 12
-            )
-            let foldPad = reserved.divisionEdgePadding(for: splitAxis, isFirstPane: false, minimumEdgeInset: 14)
+            let foldPad = reserved.divisionEdgePadding(for: splitAxis, isFirstPane: true, minimumEdgeInset: 14)
 
-            let topPadding: CGFloat = isHorizontalSplit
-                ? max(14, reserved.containerMargins.top * 0.4)
-                : max(12, foldPad)
-            let bottomPadding: CGFloat = isHorizontalSplit
-                ? max(44, reserved.containerMargins.bottom + 14)
-                : max(30, reserved.containerMargins.bottom + 12)
-            let leadingPad: CGFloat = isHorizontalSplit
-                ? max(foldPad + 8, 22, topAvoid.leading)
-                : max(22, topAvoid.leading)
-            let trailingPad: CGFloat = max(20, topAvoid.trailing)
-
-            let availableBayW = max(100, size.width - leadingPad - trailingPad)
-            let availableBayH = max(100, size.height - topPadding - bottomPadding - (isCustomizing ? 0 : 54))
-            // Match Primary's 1:1 553.8pt cassette bay height in horizontal split so top
-            // and bottom edges of both recessed chambers align pixel-for-pixel across the fold.
-            let matchedBayH = isHorizontalSplit ? min(availableBayH, 553.8) : availableBayH
+            let bottomDockPad: CGFloat = isHorizontalSplit
+                ? max(22, reserved.containerMargins.bottom + 8)
+                : max(14, foldPad)
 
             ZStack {
-                VStack(spacing: 12) {
-                    if !isCustomizing {
+                if isCustomizing {
+                    // Floating studio card for live customization — keeps surrounding unibody visible
+                    leftCustomiserContent()
+                        .background(Color(white: 0.05).opacity(0.88))
+                        .background(.ultraThinMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(.white.opacity(isLightChassis ? 0.45 : 0.14), lineWidth: 0.9)
+                        }
+                        .shadow(color: .black.opacity(isLightChassis ? 0.22 : 0.50), radius: 20, y: 8)
+                        .padding(.leading, max(18, reserved.containerMargins.leading + 8))
+                        .padding(.trailing, isHorizontalSplit ? max(foldPad + 4, 18) : max(18, reserved.containerMargins.trailing + 8))
+                        .padding(.top, max(20, reserved.containerMargins.top * 0.5))
+                        .padding(.bottom, isHorizontalSplit ? max(24, reserved.containerMargins.bottom + 8) : max(foldPad + 4, 16))
+                        .transition(.opacity)
+                } else if leftMode == .shelf {
+                    // Scheme A: Full-height 3D flipping Cassette Crate floating directly on the unibody finish
+                    OneTapeDuoSpineShelfView(
+                        collections: filteredCollections,
+                        artworks: artworks,
+                        currentCollectionID: currentCollectionID,
+                        inspectedCollectionID: inspectedCollection?.id,
+                        inspectedOriginY: inspectedOriginRect.midY,
+                        isPlaying: readout.isPlaying,
+                        isActive: !isCustomizing && inspectedCollection == nil && glassInteractionEnabled,
+                        tapeProgress: tapeProgress,
+                        searchQuery: searchQuery,
+                        isEmptyLibrary: albums.isEmpty && playlists.isEmpty,
+                        isLightChassis: isLightChassis,
+                        scrollID: $crateScrollID,
+                        onInspect: { collection, rect, pitch in
+                            onBrowse(.ended)
+                            inspectedOriginRect = rect
+                            inspectedOriginPitch = pitch
+                            inspectedCollection = collection
+                        },
+                        onLoadArtwork: onLoadArtwork,
+                        onBrowse: onBrowse,
+                        onImport: onImport
+                    )
+                    .frame(width: size.width, height: size.height)
+                } else {
+                    // Companion Display / Synced Lyrics framed cleanly inside an adaptive frosted studio card
+                    OneTapeDuoDisplayStage(
+                        mode: leftMode,
+                        appearance: appearance,
+                        readout: readout,
+                        lyricsState: lyricsState,
+                        artwork: artwork,
+                        artworkColor: artworkColor,
+                        visualization: visualization,
+                        queueTracks: queueTracks,
+                        onCycleScreen: onCycleScreen,
+                        onOpenScreenCustomise: onOpenScreenCustomise,
+                        onSelectQueueTrack: onSelectQueueTrack,
+                        onSeek: onSeek,
+                        onPinLyricsToLCD: onPinLyricsToLCD,
+                        onRequestLyrics: onRequestLyrics
+                    )
+                    .padding(.vertical, 8)
+                    .background(Color(white: 0.045).opacity(0.84))
+                    .background(.ultraThinMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .strokeBorder(.white.opacity(isLightChassis ? 0.42 : 0.14), lineWidth: 0.85)
+                    }
+                    .shadow(color: .black.opacity(isLightChassis ? 0.22 : 0.48), radius: 22, y: 10)
+                    .padding(.leading, max(22, reserved.containerMargins.leading + 8))
+                    .padding(.trailing, isHorizontalSplit ? max(foldPad + 6, 22) : max(22, reserved.containerMargins.trailing + 8))
+                    .padding(.top, isHorizontalSplit ? 57.6 : max(20, reserved.containerMargins.top * 0.5))
+                    .padding(.bottom, bottomDockPad + 54)
+                }
+
+                // Minimal floating bottom Liquid Glass dock (the sole persistent chrome on this half)
+                if !isCustomizing && inspectedCollection == nil {
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
                         OneTapeDuoLeftHeaderBar(
                             mode: $leftMode,
                             isSearching: $isSearching,
@@ -108,23 +169,13 @@ struct OneTapeDuoSecondaryCompanionPane<CustomiserContent: View>: View {
                             onInsights: onInsights,
                             onImport: onImport
                         )
-                        .frame(height: 42)
-                        .padding(.leading, leadingPad)
-                        .padding(.trailing, trailingPad)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, bottomDockPad)
                     }
-
-                    recessedBay(baySize: CGSize(width: availableBayW, height: matchedBayH))
-                        .frame(width: availableBayW, height: matchedBayH)
-                        .frame(height: availableBayH, alignment: .center)
-                        .padding(.leading, leadingPad)
-                        .padding(.trailing, trailingPad)
+                    .zIndex(3)
                 }
-                .padding(.top, topPadding)
-                .padding(.bottom, bottomPadding)
-                .frame(width: size.width, height: size.height, alignment: .top)
 
-                // 3D Upright Jewel-Case Inspector strictly bounded inside Secondary pane
-                // (never straddling the center `.division` fold per Apple iPhone Duo HIG).
+                // 3D Upright Jewel-Case Inspector strictly bounded inside this pane
                 if let inspected = inspectedCollection, !isCustomizing {
                     let inspectedTracks = inspected.trackIDs.compactMap { tracksByID[$0] }
                     OneTapeDuoCaseInspectorOverlay(
@@ -137,7 +188,7 @@ struct OneTapeDuoSecondaryCompanionPane<CustomiserContent: View>: View {
                         originRect: inspectedOriginRect,
                         originPitch: inspectedOriginPitch,
                         containerSize: size,
-                        slideDirection: isHorizontalSplit ? .towardLeading : .towardTop,
+                        slideDirection: isHorizontalSplit ? .towardTrailing : .towardBottom,
                         onBeginDeckSwap: onBeginDeckSwap,
                         onDismiss: { inspectedCollection = nil }
                     )
@@ -155,84 +206,5 @@ struct OneTapeDuoSecondaryCompanionPane<CustomiserContent: View>: View {
             onBrowse(.ended)
         }
         .accessibilityIdentifier("duoOpen.leftStage")
-    }
-
-    // MARK: - Machined Recessed Dark Studio Trough
-
-    private func recessedBay(baySize: CGSize) -> some View {
-        let focalID = (leftMode == .shelf ? (crateScrollID ?? filteredCollections.first?.id) : nil)
-        let ambientImage = focalID.flatMap { artworks[$0] } ?? artwork
-        let atmosphere = OneTapeCasePalette(artwork: ambientImage).atmosphere
-        let cornerRadius: CGFloat = 19.12
-
-        return ZStack {
-            Color(white: 0.036)
-            RadialGradient(
-                colors: [atmosphere.opacity(0.62), .clear],
-                center: .init(x: 0.5, y: 0.42),
-                startRadius: 16,
-                endRadius: max(baySize.width, baySize.height) * 0.72
-            )
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.42), value: crateScrollID)
-            .allowsHitTesting(false)
-
-            if isCustomizing {
-                leftCustomiserContent()
-            } else if leftMode == .shelf {
-                OneTapeDuoSpineShelfView(
-                    collections: filteredCollections,
-                    artworks: artworks,
-                    currentCollectionID: currentCollectionID,
-                    inspectedCollectionID: inspectedCollection?.id,
-                    inspectedOriginY: inspectedOriginRect.midY,
-                    isPlaying: readout.isPlaying,
-                    isActive: !isCustomizing && inspectedCollection == nil && glassInteractionEnabled,
-                    tapeProgress: tapeProgress,
-                    searchQuery: searchQuery,
-                    isEmptyLibrary: albums.isEmpty && playlists.isEmpty,
-                    scrollID: $crateScrollID,
-                    onInspect: { collection, rect, pitch in
-                        onBrowse(.ended)
-                        inspectedOriginRect = rect
-                        inspectedOriginPitch = pitch
-                        inspectedCollection = collection
-                    },
-                    onLoadArtwork: onLoadArtwork,
-                    onBrowse: onBrowse,
-                    onImport: onImport
-                )
-            } else {
-                OneTapeDuoDisplayStage(
-                    mode: leftMode,
-                    appearance: appearance,
-                    readout: readout,
-                    lyricsState: lyricsState,
-                    artwork: artwork,
-                    artworkColor: artworkColor,
-                    visualization: visualization,
-                    queueTracks: queueTracks,
-                    onCycleScreen: onCycleScreen,
-                    onOpenScreenCustomise: onOpenScreenCustomise,
-                    onSelectQueueTrack: onSelectQueueTrack,
-                    onSeek: onSeek,
-                    onPinLyricsToLCD: onPinLyricsToLCD,
-                    onRequestLyrics: onRequestLyrics
-                )
-            }
-
-            // Recessed top/bottom inner cavity shadow so the trough sits physically sunk in the chassis
-            VStack(spacing: 0) {
-                LinearGradient(colors: [.black.opacity(0.54), .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 10)
-                Spacer(minLength: 0)
-                LinearGradient(colors: [.clear, .black.opacity(0.32)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 8)
-            }
-            .allowsHitTesting(false)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .overlay {
-            OneTapeRecessedBayBevelOverlay(cornerRadius: cornerRadius, isDarkShell: isDarkShell)
-        }
     }
 }

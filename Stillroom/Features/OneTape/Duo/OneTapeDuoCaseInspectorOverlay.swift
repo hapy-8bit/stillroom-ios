@@ -14,6 +14,7 @@ struct OneTapeDuoCaseInspectorOverlay: View {
         case towardLeading
         case towardTrailing
         case towardTop
+        case towardBottom
     }
 
     let collection: MusicCollection
@@ -487,6 +488,7 @@ struct OneTapeDuoCaseInspectorOverlay: View {
         case .towardLeading: CGSize(width: -caseSize.width * 0.95, height: -12)
         case .towardTrailing: CGSize(width: caseSize.width * 0.95, height: -12)
         case .towardTop: CGSize(width: 0, height: -caseSize.height * 0.90)
+        case .towardBottom: CGSize(width: 0, height: caseSize.height * 0.90)
         }
     }
 

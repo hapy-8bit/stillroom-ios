@@ -144,6 +144,9 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
     }
 
     // MARK: - Native iOS 27.1+ ArrangementView + Graceful Fallback
+    // Follows Apple Music/List-Detail Duo HIG, Deck-Man, and dual-screen cassette ergonomics:
+    // - Primary (Left in Wide/Book, Top in Upright/Laptop) = Unibody-floating 3D Crate / Companion
+    // - Secondary (Right in Wide/Book, Bottom in Upright/Laptop) = 1:1 Cassette Deck + 84pt Vertical Rail
 
     @ViewBuilder
     private func splitArrangementContent(fallbackAxis: Axis) -> some View {
@@ -151,12 +154,12 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
         if #available(iOS 27.1, *) {
             ArrangementView {
                 OneTapeDuoSplitAxisBridge(fallbackAxis: fallbackAxis) { resolvedAxis in
-                    primaryDeckPane(splitAxis: resolvedAxis)
+                    secondaryCompanionPane(splitAxis: resolvedAxis)
                 }
                 .splitArrangementLayoutRatio(0.5)
             } secondary: {
                 OneTapeDuoSplitAxisBridge(fallbackAxis: fallbackAxis) { resolvedAxis in
-                    secondaryCompanionPane(splitAxis: resolvedAxis)
+                    primaryDeckPane(splitAxis: resolvedAxis)
                 }
                 .splitArrangementLayoutRatio(0.5)
             }
@@ -173,16 +176,16 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
     private func legacySplitFallback(axis: Axis) -> some View {
         if axis == .horizontal {
             HStack(spacing: 0) {
-                primaryDeckPane(splitAxis: .horizontal)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 secondaryCompanionPane(splitAxis: .horizontal)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                primaryDeckPane(splitAxis: .horizontal)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         } else {
             VStack(spacing: 0) {
-                primaryDeckPane(splitAxis: .vertical)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 secondaryCompanionPane(splitAxis: .vertical)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                primaryDeckPane(splitAxis: .vertical)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -263,10 +266,12 @@ struct OneTapeDuoOpenPlayerView<CustomiserContent: View>: View {
         axis: Axis,
         shadeFactor: Double
     ) -> some View {
-        let creaseX = reserved.divisionFrame?.midX ?? (size.width * 0.5)
-        let creaseY = reserved.divisionFrame?.midY ?? (size.height * 0.5)
-        let shadowWidth = max(24, (reserved.divisionFrame?.width ?? 0) + 22)
-        let shadowHeight = max(22, (reserved.divisionFrame?.height ?? 0) + 20)
+        let horizontalCreaseDiv = reserved.divisionFrame.flatMap { $0.height >= $0.width ? $0 : nil }
+        let verticalCreaseDiv = reserved.divisionFrame.flatMap { $0.width >= $0.height ? $0 : nil }
+        let creaseX = horizontalCreaseDiv?.midX ?? (size.width * 0.5)
+        let creaseY = verticalCreaseDiv?.midY ?? (size.height * 0.5)
+        let shadowWidth = max(24, (horizontalCreaseDiv?.width ?? 0) + 22)
+        let shadowHeight = max(22, (verticalCreaseDiv?.height ?? 0) + 20)
 
         if axis == .horizontal {
             ZStack {

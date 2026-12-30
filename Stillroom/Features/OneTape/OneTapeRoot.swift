@@ -239,9 +239,9 @@ struct OneTapeRoot: View {
             .overlay(alignment: (duoShape.isDuoFront || duoShape.isDuoOpen) ? .topLeading : .topTrailing) {
                 if !opening.isVisible, store.presentation.destination == .player {
                     OneTapeSimulatorFPSOverlay()
-                        .padding(.leading, duoShape.isDuoFront ? 16 : (duoShape.isDuoOpen ? 18 : 0))
+                        .padding(.leading, duoShape.isDuoFront ? 16 : (duoShape.isDuoOpen ? 22 : 0))
                         .padding(.trailing, (duoShape.isDuoFront || duoShape.isDuoOpen) ? 0 : 78)
-                        .offset(y: duoShape.isDuoOpen ? 64 : -geometry.safeAreaInsets.top + (duoShape.isDuoFront ? 22 : 20))
+                        .offset(y: duoShape.isDuoOpen ? 16 : -geometry.safeAreaInsets.top + (duoShape.isDuoFront ? 22 : 20))
                 }
             }
             #endif

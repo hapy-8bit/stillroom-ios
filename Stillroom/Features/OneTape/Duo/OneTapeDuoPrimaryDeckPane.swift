@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// Primary pane inside Apple's iOS 27.1+ `ArrangementView` on iPhone Duo:
-/// houses the 1:1 physical One Cassette deck, top mechanical odometer/LED/eject/
-/// orange-customise rail, and outer-edge CNC transport column.
-///
-/// Follows Apple's iPhone Duo HIG:
-/// - Automatically adapts to horizontal split (vertical cassette + outer-leading CNC
-///   keys kept far clear of the center `.division` fold) and vertical split (horizontal
-///   tabletop stereo deck + outer-trailing CNC keys kept clear of the bottom fold).
-/// - Dynamically clears hardware `.occlusion` camera cutouts in every rotation.
-/// - Aligns top mechanical rail columns pixel-for-pixel with the cassette bay and
-///   outer CNC transport column while framing the recessed pocket with a 3D stepped bevel.
+/// Right (Horizontal Wide/Book) / Bottom (Vertical Upright/Laptop) cassette deck pane
+/// inside Apple's iOS 27.1+ `ArrangementView` on iPhone Duo (Scheme A):
+/// - Zero horizontal top toolbar: gives the 1:1 physical cassette bay equal top & bottom
+///   breathing room (`57.6 pt` on `951×669`) and pure unibody shoulders.
+/// - Consolidates all deck controls onto the outer-right vertical bar (aligned with Apple's
+///   `84 pt` iPhone Duo vertical-bar HIG and preserving 1:1 right-thumb continuity with the
+///   folded cover screen's CNC transport keys):
+///   - Top cluster: Braun orange Customise orb, optional 3D Flip orb, Settings orb
+///   - Middle: Playback mode key inside machined capsule well
+///   - Bottom cluster: 3 CNC physical transport keys (`previous`, `play`, `next`)
+/// - Dynamically clears hardware `.occlusion` camera cutouts and `.division` fold margins.
 struct OneTapeDuoPrimaryDeckPane: View {
     let appearance: OneTapeAppearance
     let readout: OneTapePlaybackReadout
@@ -61,85 +61,57 @@ struct OneTapeDuoPrimaryDeckPane: View {
         GeometryReader { proxy in
             let size = proxy.size
             let reserved = OneTapeDuoReservedRegionReader.snapshot(from: proxy)
-            let topAvoid = reserved.topBarHorizontalAvoidance(
-                in: size,
-                barTopY: 14,
-                barHeight: 42,
-                baseInset: 16,
-                clearanceGap: 12
-            )
-            let foldPad = reserved.divisionEdgePadding(for: splitAxis, isFirstPane: true, minimumEdgeInset: 14)
+            let foldPad = reserved.divisionEdgePadding(for: splitAxis, isFirstPane: false, minimumEdgeInset: 16)
 
-            let topPadding: CGFloat = max(14, reserved.containerMargins.top * 0.4)
-            let bottomPadding: CGFloat = isHorizontalSplit
-                ? max(44, reserved.containerMargins.bottom + 14)
-                : max(26, foldPad + 12)
-            let leadingPad: CGFloat = max(20, topAvoid.leading)
-            let trailingPad: CGFloat = isHorizontalSplit
-                ? max(foldPad, 16, topAvoid.trailing)
-                : max(20, topAvoid.trailing)
+            // Check if any top-right hardware camera cutout intersects the vertical rail column
+            let railOcclusionTopPad: CGFloat = {
+                let railBand = CGRect(x: size.width - 96, y: 0, width: 96, height: 110)
+                let maxBlockedY = reserved.occlusionFrames
+                    .filter { $0.intersects(railBand) }
+                    .map(\.maxY)
+                    .max() ?? 0
+                return maxBlockedY > 0 ? maxBlockedY + 12 : 0
+            }()
 
-            let railHeight: CGFloat = 42
-            let railSpacing: CGFloat = 12
-            let availableW = max(180, size.width - leadingPad - trailingPad)
-            let availableStageH = max(140, size.height - topPadding - bottomPadding - railHeight - railSpacing)
+            let leadingPad: CGFloat = isHorizontalSplit
+                ? max(foldPad + 4, 22)
+                : max(20, reserved.containerMargins.leading + 8)
+            let trailingPad: CGFloat = max(16, reserved.containerMargins.trailing + 4)
+            let verticalPad: CGFloat = isHorizontalSplit
+                ? max(24, reserved.containerMargins.bottom + 8)
+                : max(foldPad + 4, 22)
 
-            let controlColumnWidth: CGFloat = 58
+            let railWidth: CGFloat = 64
             let interSpacing: CGFloat = 14
+            let availableW = max(180, size.width - leadingPad - trailingPad)
+            let availableH = max(160, size.height - verticalPad * 2)
+
             let nativeW: CGFloat = isHorizontalSplit ? 353.91 : 553.8
             let nativeH: CGFloat = isHorizontalSplit ? 553.8 : 353.91
-            let maxPocketW = max(120, availableW - controlColumnWidth - interSpacing)
-            let pocketScale = min(1.0, min(maxPocketW / nativeW, availableStageH / nativeH))
+            let maxPocketW = max(120, availableW - railWidth - interSpacing)
+            let pocketScale = min(1.0, min(maxPocketW / nativeW, availableH / nativeH))
             let pocketW = nativeW * pocketScale
             let pocketH = nativeH * pocketScale
-            let deckBlockW = controlColumnWidth + interSpacing + pocketW
 
-            VStack(spacing: railSpacing) {
-                // Top mechanical rail locked to the exact deck block columns:
-                // Settings centers directly over the CNC column; odometer & controls align over the cassette bay.
-                OneTapeDuoDeckTopRail(
-                    positionSeconds: readout.positionSeconds,
-                    isPlaying: readout.isPlaying,
-                    isDoorOpen: appearance.glassOpen,
-                    isLoadingSwap: isDeckLoadingSwap,
-                    isCustomizing: isCustomizing,
-                    isTapeFlipped: isTapeFlipped,
-                    supportsFlip: appearance.tapeStyle.supports3DFlip,
-                    isLightChassis: isLightChassis,
-                    fluidMode: true,
-                    settingsOnLeading: isHorizontalSplit,
-                    settingsColumnWidth: controlColumnWidth,
-                    onEject: { onSetGlassOpen(!appearance.glassOpen) },
-                    onAccentCustomise: onToggleCustomise,
-                    onFlipTape: onFlipTape,
-                    onSettings: onOpenSettings
+            HStack(spacing: interSpacing) {
+                recessedCassetteBay(
+                    width: pocketW,
+                    height: pocketH,
+                    scale: pocketScale
                 )
-                .frame(width: deckBlockW, height: railHeight)
 
-                HStack(spacing: interSpacing) {
-                    if isHorizontalSplit {
-                        cncControlColumn(scale: pocketScale, height: pocketH)
-                            .frame(width: controlColumnWidth, height: pocketH)
-                    }
-
-                    recessedCassetteBay(
-                        width: pocketW,
-                        height: pocketH,
-                        scale: pocketScale
-                    )
-
-                    if !isHorizontalSplit {
-                        cncControlColumn(scale: pocketScale, height: pocketH)
-                            .frame(width: controlColumnWidth, height: pocketH)
-                    }
-                }
-                .frame(width: deckBlockW, height: availableStageH, alignment: .center)
+                rightVerticalControlRail(
+                    scale: pocketScale,
+                    height: pocketH,
+                    occlusionTopInset: railOcclusionTopPad
+                )
+                .frame(width: railWidth, height: pocketH)
             }
-            .padding(.top, topPadding)
-            .padding(.bottom, bottomPadding)
             .padding(.leading, leadingPad)
             .padding(.trailing, trailingPad)
-            .frame(width: size.width, height: size.height, alignment: .top)
+            .padding(.top, isHorizontalSplit ? 0 : max(foldPad + 6, 18))
+            .padding(.bottom, isHorizontalSplit ? 0 : max(18, reserved.containerMargins.bottom + 6))
+            .frame(width: size.width, height: size.height, alignment: .center)
             .contentShape(Rectangle())
             .onTapGesture {
                 if isCustomizing { onCustomisePartTap(.body) }
@@ -188,7 +160,6 @@ struct OneTapeDuoPrimaryDeckPane: View {
                         .scaleEffect(scale)
                         .rotation3DEffect(.degrees(isTapeFlipped ? 180 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
 
-                        // Explicit transparent hit surface because OneTapeGlassCover sets allowsHitTesting(false)
                         if !isCustomizing {
                             Color.clear
                                 .contentShape(Rectangle())
@@ -273,23 +244,41 @@ struct OneTapeDuoPrimaryDeckPane: View {
             .onTapGesture { onCustomisePartTap(.reel) }
     }
 
-    // MARK: - Outer-Edge CNC Transport Column & Machined Wells
+    // MARK: - Right Outer Apple Duo 84pt Vertical Control Rail
 
-    private func cncControlColumn(scale: CGFloat, height: CGFloat) -> some View {
-        let keyScale = min(1.0, max(0.82, scale))
-        let spacing = max(10, min(14, (height - 260) * 0.08))
+    private func rightVerticalControlRail(scale: CGFloat, height: CGFloat, occlusionTopInset: CGFloat) -> some View {
+        let isCompactRail = height < 420
+        let keyScale: CGFloat = isCompactRail ? min(0.80, scale) : min(1.0, max(0.86, scale))
+        let orbSize: CGFloat = isCompactRail ? 30 : 38
+        let orbSpacing: CGFloat = isCompactRail ? 8 : 13
+        let transportSpacing: CGFloat = isCompactRail ? 8 : 14
+
         return VStack(spacing: 0) {
-            Spacer(minLength: 8)
+            if occlusionTopInset > 0 {
+                Spacer().frame(height: max(0, occlusionTopInset - 54))
+            }
 
+            // Top micro hardware cluster: Customise (Braun orange), optional Flip, Settings
+            VStack(spacing: orbSpacing) {
+                customiseOrb(size: orbSize)
+                if appearance.tapeStyle.supports3DFlip {
+                    flipOrb(size: orbSize)
+                }
+                settingsOrb(size: orbSize)
+            }
+
+            Spacer(minLength: isCompactRail ? 8 : 18)
+
+            // Middle: Playback mode switch in machined recessed vertical capsule well
             ZStack {
                 Capsule()
                     .fill(Color.black.opacity(isDarkShell ? 0.34 : 0.14))
-                    .frame(width: 48 * keyScale, height: 78 * keyScale)
+                    .frame(width: 46 * keyScale, height: (isCompactRail ? 62 : 76) * keyScale)
                     .overlay {
                         Capsule()
                             .strokeBorder(
                                 LinearGradient(
-                                    colors: [.black.opacity(isDarkShell ? 0.62 : 0.32), .white.opacity(isDarkShell ? 0.18 : 0.50)],
+                                    colors: [.black.opacity(isDarkShell ? 0.62 : 0.30), .white.opacity(isDarkShell ? 0.18 : 0.50)],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 ),
@@ -301,23 +290,108 @@ struct OneTapeDuoPrimaryDeckPane: View {
                     mode: playbackMode,
                     appearance: appearance,
                     artworkColor: artworkColor,
-                    hitDiameter: 46,
+                    hitDiameter: 44,
                     quarterTurns: 0,
                     action: onPlaybackMode
                 )
                 .scaleEffect(keyScale)
             }
 
-            Spacer(minLength: 18)
+            Spacer(minLength: isCompactRail ? 8 : 18)
 
-            VStack(spacing: spacing) {
+            // Bottom: 3 CNC physical transport keys matching Cover Screen right-thumb placement
+            VStack(spacing: transportSpacing) {
                 keyWithWell(.previous, keyScale: keyScale)
                 keyWithWell(.play, keyScale: keyScale)
                 keyWithWell(.next, keyScale: keyScale)
             }
-
-            Spacer(minLength: 4)
         }
+        .padding(.vertical, isCompactRail ? 2 : 4)
+    }
+
+    private func customiseOrb(size: CGFloat) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.82)
+            onToggleCustomise()
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.99, green: 0.46, blue: 0.18),
+                                Color(red: 0.85, green: 0.30, blue: 0.10)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .overlay {
+                        Circle().strokeBorder(.white.opacity(isCustomizing ? 0.90 : 0.32), lineWidth: isCustomizing ? 1.8 : 0.9)
+                    }
+                    .shadow(color: .black.opacity(isDarkShell ? 0.44 : 0.20), radius: 5, y: 2.5)
+
+                Image(systemName: isCustomizing ? "checkmark" : "slider.horizontal.3")
+                    .font(.system(size: size * 0.37, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: size, height: size)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isCustomizing ? "完成自定义" : "自定义机身与外观")
+        .accessibilityIdentifier("duoDeck.customise")
+    }
+
+    private func flipOrb(size: CGFloat) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.70)
+            onFlipTape()
+        } label: {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: size * 0.37, weight: .semibold))
+                .foregroundStyle(isTapeFlipped ? Color(red: 0.96, green: 0.46, blue: 0.18) : railInk)
+                .frame(width: size, height: size)
+                .background(railOrbBackground)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isTapeFlipped ? "翻回磁带正面" : "翻转磁带看 B 面")
+        .accessibilityIdentifier("duoDeck.flip")
+    }
+
+    private func settingsOrb(size: CGFloat) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.65)
+            onOpenSettings()
+        } label: {
+            ZStack {
+                Image(systemName: "hexagon").font(.system(size: size * 0.44, weight: .medium))
+                Circle().stroke(lineWidth: 1.3).frame(width: size * 0.18, height: size * 0.18)
+            }
+            .foregroundStyle(railInk)
+            .frame(width: size, height: size)
+            .background(railOrbBackground)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("设置")
+        .accessibilityIdentifier("duoDeck.settings")
+    }
+
+    private var railInk: Color {
+        isLightChassis ? Color(white: 0.16) : Color(white: 0.90)
+    }
+
+    @ViewBuilder
+    private var railOrbBackground: some View {
+        Circle()
+            .fill(isLightChassis ? Color.white.opacity(0.62) : Color(white: 0.14).opacity(0.76))
+            .background(.ultraThinMaterial, in: Circle())
+            .overlay {
+                Circle().strokeBorder(
+                    isLightChassis ? Color.white.opacity(0.84) : Color.white.opacity(0.18),
+                    lineWidth: 0.85
+                )
+            }
+            .shadow(color: .black.opacity(isLightChassis ? 0.14 : 0.42), radius: 5, y: 2.5)
     }
 
     private func keyWithWell(_ action: OneTapeTransportAction, keyScale: CGFloat) -> some View {
@@ -327,7 +401,7 @@ struct OneTapeDuoPrimaryDeckPane: View {
                 .strokeBorder(
                     LinearGradient(
                         colors: [
-                            .black.opacity(isDarkShell ? 0.65 : 0.36),
+                            .black.opacity(isDarkShell ? 0.65 : 0.34),
                             .black.opacity(isDarkShell ? 0.22 : 0.10),
                             .white.opacity(isDarkShell ? 0.20 : 0.54)
                         ],

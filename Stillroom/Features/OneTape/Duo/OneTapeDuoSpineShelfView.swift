@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Active content mode inside the left companion recessed bay on unfolded iPhone Duo.
+/// Active content mode inside the left companion half on unfolded iPhone Duo.
 enum OneTapeDuoLeftMode: String, CaseIterable, Identifiable, Sendable {
     case shelf
     case display
@@ -18,9 +18,11 @@ enum OneTapeDuoLeftMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Top navigation bar mounted directly on the unified unibody chassis shoulder
-/// above the companion bay (`磁带架 | 副屏 | 歌词`, search, insights & import),
-/// adapting its metallic fill and ink contrast automatically to light/dark finishes.
+/// Whisper-light floating Liquid Glass dock anchored at the bottom center of the
+/// Left (Wide) / Top (Upright) companion pane — eliminating cluttered top toolbars
+/// per Apple's iPhone Duo HIG (`669 pt` landscape height) and original Cassette restraint.
+/// Houses `磁带架 | 副屏 | 歌词`, inline search expansion, import `+`, and an overflow
+/// menu for Insights & Album/Playlist switching.
 struct OneTapeDuoLeftHeaderBar: View {
     @Binding var mode: OneTapeDuoLeftMode
     @Binding var isSearching: Bool
@@ -36,42 +38,33 @@ struct OneTapeDuoLeftHeaderBar: View {
     @FocusState private var searchFocused: Bool
 
     private var primaryInk: Color {
-        isLightChassis ? Color(white: 0.14) : Color(white: 0.94)
+        isLightChassis ? Color(white: 0.12) : Color(white: 0.95)
     }
 
     private var secondaryInk: Color {
-        isLightChassis ? Color(white: 0.34) : Color.white.opacity(0.54)
+        isLightChassis ? Color(white: 0.34) : Color.white.opacity(0.60)
     }
 
-    private var hardwarePillFill: LinearGradient {
-        LinearGradient(
-            colors: isLightChassis
-                ? [Color(white: 0.95).opacity(0.92), Color(white: 0.84).opacity(0.92)]
-                : [Color(white: 0.16).opacity(0.92), Color(white: 0.09).opacity(0.94)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+    private var glassFill: Color {
+        isLightChassis ? Color.white.opacity(0.66) : Color(white: 0.10).opacity(0.76)
     }
 
-    private var hardwareBorderColor: Color {
-        isLightChassis ? Color.black.opacity(0.16) : Color.white.opacity(0.15)
+    private var glassBorder: Color {
+        isLightChassis ? Color.white.opacity(0.84) : Color.white.opacity(0.17)
     }
 
-    private var hardwareShadowColor: Color {
-        Color.black.opacity(isLightChassis ? 0.16 : 0.44)
+    private var glassShadow: Color {
+        Color.black.opacity(isLightChassis ? 0.14 : 0.44)
     }
 
     var body: some View {
         HStack(spacing: 8) {
             if isSearching && mode == .shelf {
                 searchField
-                    .transition(.opacity.combined(with: .move(edge: .trailing)))
+                    .frame(maxWidth: 344)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else {
                 modeSegmentedPill
-                if mode == .shelf && showPlaylistToggle {
-                    playlistToggleChip
-                }
-                Spacer(minLength: 4)
                 if mode == .shelf {
                     circleButton(
                         systemName: "magnifyingglass",
@@ -87,17 +80,12 @@ struct OneTapeDuoLeftHeaderBar: View {
                     }
                 }
                 circleButton(
-                    systemName: "chart.bar.fill",
-                    label: "听歌洞察",
-                    identifier: "duoShelf.insights",
-                    action: onInsights
-                )
-                circleButton(
                     systemName: "plus",
                     label: "导入或连接音乐",
                     identifier: "duoShelf.import",
                     action: onImport
                 )
+                moreMenuButton
             }
         }
         .frame(height: 40)
@@ -122,20 +110,15 @@ struct OneTapeDuoLeftHeaderBar: View {
                     }
                 } label: {
                     Text(item.title)
-                        .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
                         .foregroundStyle(selected ? primaryInk : secondaryInk)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 13)
                         .frame(height: 30)
                         .background {
                             if selected {
                                 Capsule()
-                                    .fill(isLightChassis ? Color.black.opacity(0.10) : Color.white.opacity(0.17))
-                                    .overlay {
-                                        Capsule().strokeBorder(
-                                            isLightChassis ? Color.black.opacity(0.12) : Color.white.opacity(0.18),
-                                            lineWidth: 0.65
-                                        )
-                                    }
+                                    .fill(isLightChassis ? Color.white.opacity(0.95) : Color.white.opacity(0.18))
+                                    .shadow(color: .black.opacity(isLightChassis ? 0.10 : 0.20), radius: 3, y: 1)
                                     .matchedGeometryEffect(id: "duoLeftMode", in: modeNS)
                             }
                         }
@@ -146,35 +129,44 @@ struct OneTapeDuoLeftHeaderBar: View {
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
         }
-        .padding(3)
-        .background(hardwarePillFill, in: Capsule())
-        .overlay {
-            Capsule().strokeBorder(hardwareBorderColor, lineWidth: 0.75)
-        }
-        .shadow(color: hardwareShadowColor, radius: 3, y: 1.5)
+        .padding(4)
+        .background(.ultraThinMaterial, in: Capsule())
+        .background(glassFill, in: Capsule())
+        .overlay { Capsule().strokeBorder(glassBorder, lineWidth: 0.8) }
+        .shadow(color: glassShadow, radius: 14, y: 6)
     }
 
-    private var playlistToggleChip: some View {
-        Button {
-            UISelectionFeedbackGenerator().selectionChanged()
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                showPlaylists.toggle()
+    private var moreMenuButton: some View {
+        Menu {
+            if showPlaylistToggle {
+                Button {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                        showPlaylists.toggle()
+                    }
+                } label: {
+                    Label(showPlaylists ? "切换回专辑磁带架" : "切换到播放列表", systemImage: showPlaylists ? "square.stack" : "music.note.list")
+                }
+            }
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.65)
+                onInsights()
+            } label: {
+                Label("听歌洞察", systemImage: "chart.bar.fill")
             }
         } label: {
-            Text(showPlaylists ? "歌单" : "专辑")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(primaryInk.opacity(0.86))
-                .padding(.horizontal, 10)
-                .frame(height: 32)
-                .background(hardwarePillFill, in: Capsule())
-                .overlay {
-                    Capsule().strokeBorder(hardwareBorderColor, lineWidth: 0.75)
-                }
-                .shadow(color: hardwareShadowColor, radius: 3, y: 1.5)
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(primaryInk.opacity(0.88))
+                .frame(width: 36, height: 36)
+                .background(.ultraThinMaterial, in: Circle())
+                .background(glassFill, in: Circle())
+                .overlay { Circle().strokeBorder(glassBorder, lineWidth: 0.8) }
+                .shadow(color: glassShadow, radius: 14, y: 6)
+                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(showPlaylists ? "切换回专辑磁带架" : "切换到播放列表")
-        .accessibilityIdentifier("duoShelf.sectionToggle")
+        .accessibilityLabel("更多选项")
+        .accessibilityIdentifier("duoShelf.insights")
     }
 
     private var searchField: some View {
@@ -202,7 +194,7 @@ struct OneTapeDuoLeftHeaderBar: View {
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(primaryInk.opacity(0.85))
                     .frame(width: 24, height: 24)
-                    .background(isLightChassis ? Color.black.opacity(0.10) : Color.white.opacity(0.12), in: Circle())
+                    .background(isLightChassis ? Color.black.opacity(0.10) : Color.white.opacity(0.14), in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("关闭搜索")
@@ -210,12 +202,11 @@ struct OneTapeDuoLeftHeaderBar: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, 7)
-        .frame(height: 36)
-        .background(hardwarePillFill, in: Capsule())
-        .overlay {
-            Capsule().strokeBorder(hardwareBorderColor, lineWidth: 0.75)
-        }
-        .shadow(color: hardwareShadowColor, radius: 3, y: 1.5)
+        .frame(height: 38)
+        .background(.ultraThinMaterial, in: Capsule())
+        .background(glassFill, in: Capsule())
+        .overlay { Capsule().strokeBorder(glassBorder, lineWidth: 0.8) }
+        .shadow(color: glassShadow, radius: 14, y: 6)
     }
 
     private func circleButton(
@@ -230,13 +221,12 @@ struct OneTapeDuoLeftHeaderBar: View {
         } label: {
             Image(systemName: systemName)
                 .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(primaryInk.opacity(0.86))
-                .frame(width: 34, height: 34)
-                .background(hardwarePillFill, in: Circle())
-                .overlay {
-                    Circle().strokeBorder(hardwareBorderColor, lineWidth: 0.75)
-                }
-                .shadow(color: hardwareShadowColor, radius: 3, y: 1.5)
+                .foregroundStyle(primaryInk.opacity(0.88))
+                .frame(width: 36, height: 36)
+                .background(.ultraThinMaterial, in: Circle())
+                .background(glassFill, in: Circle())
+                .overlay { Circle().strokeBorder(glassBorder, lineWidth: 0.8) }
+                .shadow(color: glassShadow, radius: 14, y: 6)
                 .contentShape(Circle())
         }
         .buttonStyle(OneTapeDockPressStyle())
@@ -245,10 +235,10 @@ struct OneTapeDuoLeftHeaderBar: View {
     }
 }
 
-/// Hosts Stillroom's original 3D flipping Cassette Crate ("翻箱") inside the unfolded
-/// iPhone Duo recessed companion bay:
-/// - True 3D perspective `OneTapeSpatialCase` boxes whose focal case fans open upright
-///   while upper cases recline and lower cases fold forward exposing crisp J-card spines
+/// Hosts Stillroom's original 3D flipping Cassette Crate ("翻箱") floating directly
+/// over the continuous unibody chassis finish (Scheme A — zero recessed black box):
+/// - True 3D perspective `OneTapeSpatialCase` boxes sized to match the right cassette's
+///   `~354–366 pt` optical mass, casting soft studio shadows directly onto the chassis
 /// - Mechanical acoustic flip-through ticks & haptics via `onBrowse`
 /// - Embedded Braun red-orange live playback progress bar on the currently loaded case
 /// - Smooth lift-out into `OneTapeDuoCaseInspectorOverlay` in `"duoLeftStage"` coordinates.
@@ -263,6 +253,7 @@ struct OneTapeDuoSpineShelfView: View {
     let tapeProgress: Double
     let searchQuery: String
     let isEmptyLibrary: Bool
+    var isLightChassis: Bool = false
     @Binding var scrollID: String?
     let onInspect: (MusicCollection, CGRect, CGFloat) -> Void
     let onLoadArtwork: (MusicCollection) -> Void
@@ -283,6 +274,7 @@ struct OneTapeDuoSpineShelfView: View {
                 isPlaying: isPlaying,
                 activeProgress: tapeProgress,
                 tapCoordinateSpace: "duoLeftStage",
+                duoUnibodyStyle: true,
                 onSelect: onInspect,
                 onLoadArtwork: onLoadArtwork,
                 onBrowse: onBrowse,
@@ -295,20 +287,23 @@ struct OneTapeDuoSpineShelfView: View {
     }
 
     private var emptyRack: some View {
-        VStack(spacing: 14) {
+        let primaryInk = isLightChassis ? Color(white: 0.14) : Color(white: 0.92)
+        let secondaryInk = isLightChassis ? Color(white: 0.36) : Color.white.opacity(0.56)
+
+        return VStack(spacing: 14) {
             Image(systemName: searchQuery.isEmpty ? "recordingtape" : "magnifyingglass")
-                .font(.system(size: 30, weight: .light))
-                .foregroundStyle(.white.opacity(0.32))
+                .font(.system(size: 32, weight: .light))
+                .foregroundStyle(secondaryInk)
             Text(searchQuery.isEmpty ? "磁带架还是空的" : "没有找到匹配的磁带")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.82))
+                .foregroundStyle(primaryInk)
             Text(searchQuery.isEmpty
                  ? "导入本地音乐或连接 Navidrome，立体磁带盒会在这里排成一列。"
                  : "试试换一个专辑或艺人关键词。")
                 .font(.system(size: 12.5))
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(secondaryInk)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 34)
+                .padding(.horizontal, 36)
 
             if isEmptyLibrary {
                 Button {
@@ -317,16 +312,18 @@ struct OneTapeDuoSpineShelfView: View {
                 } label: {
                     Label("导入或连接音乐", systemImage: "plus")
                         .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(.black)
+                        .foregroundStyle(.white)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 10)
                         .background(Color(red: 0.96, green: 0.45, blue: 0.18), in: Capsule())
+                        .shadow(color: .black.opacity(0.24), radius: 10, y: 4)
                 }
                 .buttonStyle(OneTapeDockPressStyle())
                 .padding(.top, 4)
                 .accessibilityIdentifier("duoShelf.emptyImport")
             }
         }
+        .padding(.bottom, 48)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
