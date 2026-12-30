@@ -306,6 +306,220 @@ private struct OneTapeBodyShellMask: Shape {
     }
 }
 
+/// Fluid edge-to-edge unibody surface rendering any of Stillroom's 27 body finishes
+/// (15 Metal/GPU materials, 8 paints, classic black, satin graphite, adaptive tint,
+/// and album-cover blend) across arbitrary container sizes without fixed pocket masks.
+/// Used behind Apple's `ArrangementView` so the chassis flows seamlessly across the fold.
+struct OneTapeFluidUnibodySurface: View {
+    let appearance: OneTapeAppearance
+    var artworkColor: OneTapeTransportMaterial.RGB? = nil
+    var artwork: UIImage? = nil
+    var tiltMonitor: OneTapeTiltMonitor? = nil
+    var visualization: AudioVisualizationSignal? = nil
+    var isPlaying: Bool = false
+    var size: CGSize
+    var cornerRadius: CGFloat = 55
+    var hingeTiltBoost: CGSize = .zero
+
+    var body: some View {
+        if let tiltMonitor, appearance.needsMotionTilt {
+            OneTapeFluidLiveUnibodyBridge(
+                appearance: appearance,
+                artworkColor: artworkColor,
+                artwork: artwork,
+                tiltMonitor: tiltMonitor,
+                visualization: visualization,
+                isPlaying: isPlaying,
+                size: size,
+                cornerRadius: cornerRadius,
+                hingeTiltBoost: hingeTiltBoost
+            )
+        } else {
+            OneTapeFluidUnibodyStaticSurface(
+                appearance: appearance,
+                artworkColor: artworkColor,
+                artwork: artwork,
+                tilt: CGSize(
+                    width: OneTapeTiltMonitor.restingTilt.width + hingeTiltBoost.width,
+                    height: OneTapeTiltMonitor.restingTilt.height + hingeTiltBoost.height
+                ),
+                energy: 0,
+                animatePulse: false,
+                size: size,
+                cornerRadius: cornerRadius
+            )
+        }
+    }
+}
+
+private struct OneTapeFluidLiveUnibodyBridge: View {
+    let appearance: OneTapeAppearance
+    var artworkColor: OneTapeTransportMaterial.RGB?
+    var artwork: UIImage?
+    @ObservedObject var tiltMonitor: OneTapeTiltMonitor
+    var visualization: AudioVisualizationSignal?
+    let isPlaying: Bool
+    let size: CGSize
+    let cornerRadius: CGFloat
+    let hingeTiltBoost: CGSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var combinedTilt: CGSize {
+        CGSize(
+            width: min(1, max(-1, tiltMonitor.tilt.width + hingeTiltBoost.width)),
+            height: min(1, max(-1, tiltMonitor.tilt.height + hingeTiltBoost.height))
+        )
+    }
+
+    var body: some View {
+        let shouldAnimate = appearance.bodyMaterial?.usesLiveAnimation == true
+            && !reduceMotion && scenePhase == .active && isPlaying
+        if let visualization, shouldAnimate {
+            OneTapeFluidAudioSignalBridge(
+                appearance: appearance,
+                artworkColor: artworkColor,
+                artwork: artwork,
+                tilt: combinedTilt,
+                visualization: visualization,
+                size: size,
+                cornerRadius: cornerRadius
+            )
+        } else {
+            OneTapeFluidUnibodyStaticSurface(
+                appearance: appearance,
+                artworkColor: artworkColor,
+                artwork: artwork,
+                tilt: combinedTilt,
+                energy: 0,
+                animatePulse: false,
+                size: size,
+                cornerRadius: cornerRadius
+            )
+        }
+    }
+}
+
+private struct OneTapeFluidAudioSignalBridge: View {
+    let appearance: OneTapeAppearance
+    var artworkColor: OneTapeTransportMaterial.RGB?
+    var artwork: UIImage?
+    let tilt: CGSize
+    @ObservedObject var visualization: AudioVisualizationSignal
+    let size: CGSize
+    let cornerRadius: CGFloat
+
+    var body: some View {
+        let energy = Double(max(visualization.frame.rms, visualization.frame.peak * 0.72))
+        OneTapeFluidUnibodyStaticSurface(
+            appearance: appearance,
+            artworkColor: artworkColor,
+            artwork: artwork,
+            tilt: tilt,
+            energy: energy,
+            animatePulse: true,
+            size: size,
+            cornerRadius: cornerRadius
+        )
+    }
+}
+
+private struct OneTapeFluidUnibodyStaticSurface: View {
+    let appearance: OneTapeAppearance
+    var artworkColor: OneTapeTransportMaterial.RGB?
+    var artwork: UIImage?
+    let tilt: CGSize
+    let energy: Double
+    let animatePulse: Bool
+    let size: CGSize
+    let cornerRadius: CGFloat
+
+    private var finish: OneTapeBodyFinish {
+        OneTapeBodyFinish(appearance: appearance, artworkColor: artworkColor)
+    }
+
+    private var isGraphiteMetal: Bool {
+        appearance.bodyMaterial == nil && appearance.bodyStyle == .graphite && appearance.bodyColor == .black
+    }
+
+    var body: some View {
+        ZStack {
+            if let material = appearance.bodyMaterial {
+                materialSurface(material)
+            } else if isGraphiteMetal {
+                OneTapeMetalBodyView(program: .graphite, tilt: tilt, designSize: size)
+                    .frame(width: size.width, height: size.height)
+            } else if finish.isOriginalBlack {
+                LinearGradient(
+                    stops: [
+                        .init(color: Color(red: 0.145, green: 0.148, blue: 0.154), location: 0.0),
+                        .init(color: Color(red: 0.108, green: 0.111, blue: 0.116), location: 0.45),
+                        .init(color: Color(red: 0.085, green: 0.087, blue: 0.092), location: 1.0)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                RadialGradient(
+                    colors: [.white.opacity(0.055), .clear],
+                    center: UnitPoint(x: 0.28 + tilt.width * 0.15, y: 0.16 + tilt.height * 0.12),
+                    startRadius: 12,
+                    endRadius: max(size.width, size.height) * 0.65
+                )
+            } else {
+                LinearGradient(
+                    colors: [finish.tint.opacity(0.96), finish.tint.opacity(0.84)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                if appearance.bodyStyle == .cover, appearance.bodyColor == .black, let artwork {
+                    Image(uiImage: artwork)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: size.width, height: size.height)
+                        .clipped()
+                        .blur(radius: 10)
+                        .opacity(0.40)
+                        .blendMode(.softLight)
+                }
+            }
+
+            OneTapeFluidChassisRimOverlay(
+                cornerRadius: cornerRadius,
+                isDarkShell: !finish.isLightChassis,
+                tilt: tilt
+            )
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func materialSurface(_ material: OneTapeBodyMaterial) -> some View {
+        switch material {
+        case .holoFoil, .silverFoil, .circuitGlow, .disco, .seeThrough,
+             .copper, .copperDark, .darkGlow, .mintGlow:
+            OneTapeFoilAndOpticBodyRenderer.view(
+                for: material,
+                tilt: tilt,
+                energy: energy,
+                animatePulse: animatePulse,
+                canvasSize: size
+            )
+        case .greyTracks, .cleanPlates, .camoStealth, .camoDigital, .linen, .stickerBomb:
+            OneTapeTactileBodyRenderer.view(
+                for: material,
+                tilt: tilt,
+                canvasSize: size
+            )
+        case .frostedGlass, .smokedGlass, .brushedAluminum, .darkTitanium:
+            material.palette(color: appearance.bodyColor).shell.materialColor
+                .frame(width: size.width, height: size.height)
+        }
+    }
+}
+
 /// Leaf observer so tilt and audio-energy updates only redraw dynamic body shells
 /// without rebuilding root chrome or affecting playback time.
 struct OneTapeLiveBodySurface: View {

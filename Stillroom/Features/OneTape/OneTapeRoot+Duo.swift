@@ -137,82 +137,46 @@ extension OneTapeRoot {
         }
     }
 
-    @ViewBuilder
-    func duoFullCustomiseGridOverlay(in size: CGSize) -> some View {
-        if duoShape.isDuoOpen && store.presentation.customizationVisible && duoFullCustomiseGridVisible {
-            ZStack {
-                Color.black.opacity(0.48)
-                    .ignoresSafeArea()
-                    .onTapGesture {
-                        withAnimation(menuAnimation) { duoFullCustomiseGridVisible = false }
-                    }
-
-                OneTapeCustomizationView(
-                    appearance: $store.appearance,
-                    tab: $store.customizationTab,
-                    readout: readout,
-                    lyricsState: music.lyricsService.state,
-                    cassetteReadout: cassetteReadout,
-                    customPrint: resolvedCustomPrint,
-                    drawings: drawingStore.drawings,
-                    artworks: artworkStore.artworks,
-                    thumbnailForDrawing: { drawingStore.thumbnail(for: $0) },
-                    titleForDrawing: { drawingStore.displayTitle(for: $0) },
-                    thumbnailForArtwork: { artworkStore.thumbnail(for: $0) },
-                    titleForArtwork: { artworkStore.displayTitle(for: $0) },
-                    visualization: music.player.visualization,
-                    onClose: {
-                        withAnimation(menuAnimation) { duoFullCustomiseGridVisible = false }
-                    },
-                    onStudio: { store.present(.studio) },
-                    onStartNewDrawing: { drawingRequest = .startNewDrawing },
-                    onStartHalftone: { halftoneRequest = .startNewArtwork },
-                    onEditDrawing: { drawingRequest = .editDrawing($0) },
-                    onToggleInkMode: toggleInkMode,
-                    onDeleteDrawing: deleteDrawing,
-                    onEditArtwork: { halftoneRequest = .editArtwork($0) },
-                    onReprintArtwork: reprintArtwork,
-                    onDeleteArtwork: deleteArtwork,
-                    onGetPaper: { drawingRequest = .exportPaper },
-                    onImportFromPhotos: { drawingRequest = .importFromPhotos },
-                    onImportFromFiles: { drawingRequest = .importFromFiles }
-                )
-                .frame(width: min(size.width - 36, 460),
-                       height: min(size.height - 56, 620))
-                .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-                .shadow(color: .black.opacity(0.68), radius: 30, y: 12)
-            }
-            .transition(.opacity)
-            .zIndex(2.8)
-        }
-    }
-
-    @ViewBuilder
-    func duoFloatingSettingsOverlay(in size: CGSize) -> some View {
-        if duoShape.isDuoOpen && store.panel == .settings {
-            ZStack {
-                Color.black.opacity(0.42)
-                    .ignoresSafeArea()
-                    .onTapGesture {
-                        withAnimation(menuAnimation) { store.panel = nil }
-                    }
-                    .accessibilityLabel("关闭设置")
-                    .accessibilityIdentifier("duoOpen.settingsScrim")
-
-                settingsViewContent
-                    .frame(width: min(size.width - 40, 400),
-                           height: min(size.height - 64, 660))
-                    .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 30, style: .continuous)
-                            .strokeBorder(.white.opacity(0.14), lineWidth: 0.8)
-                    }
-                    .shadow(color: .black.opacity(0.65), radius: 32, y: 14)
-                    .accessibilityIdentifier("duoOpen.settingsPanel")
-            }
-            .transition(.opacity)
-            .zIndex(3)
-        }
+    /// Native system `.sheet` content for the full customization studio on unfolded Duo.
+    /// Presenting via SwiftUI `.sheet` lets iOS 27 automatically position the sheet clear
+    /// of the center `.division` folding crease per Apple's iPhone Duo HIG.
+    var duoFullCustomiseGridSheetContent: some View {
+        OneTapeCustomizationView(
+            appearance: $store.appearance,
+            tab: $store.customizationTab,
+            readout: readout,
+            lyricsState: music.lyricsService.state,
+            cassetteReadout: cassetteReadout,
+            customPrint: resolvedCustomPrint,
+            drawings: drawingStore.drawings,
+            artworks: artworkStore.artworks,
+            thumbnailForDrawing: { drawingStore.thumbnail(for: $0) },
+            titleForDrawing: { drawingStore.displayTitle(for: $0) },
+            thumbnailForArtwork: { artworkStore.thumbnail(for: $0) },
+            titleForArtwork: { artworkStore.displayTitle(for: $0) },
+            visualization: music.player.visualization,
+            onClose: {
+                duoFullCustomiseGridVisible = false
+            },
+            onStudio: {
+                duoFullCustomiseGridVisible = false
+                store.present(.studio)
+            },
+            onStartNewDrawing: { drawingRequest = .startNewDrawing },
+            onStartHalftone: { halftoneRequest = .startNewArtwork },
+            onEditDrawing: { drawingRequest = .editDrawing($0) },
+            onToggleInkMode: toggleInkMode,
+            onDeleteDrawing: deleteDrawing,
+            onEditArtwork: { halftoneRequest = .editArtwork($0) },
+            onReprintArtwork: reprintArtwork,
+            onDeleteArtwork: deleteArtwork,
+            onGetPaper: { drawingRequest = .exportPaper },
+            onImportFromPhotos: { drawingRequest = .importFromPhotos },
+            onImportFromFiles: { drawingRequest = .importFromFiles }
+        )
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(30)
     }
 
     var settingsViewContent: some View {
@@ -249,21 +213,12 @@ extension OneTapeRoot {
         .alert(item: $purchases.notice, content: purchaseAlert)
     }
 
-    /// Presents non-settings sheets normally, and presents settings as a native
-    /// sheet only on portrait phone / Duo cover screen (unfolded uses the 400pt overlay).
+    /// Presents all modal panels (including Settings) through native SwiftUI `.sheet`
+    /// so iOS 27 automatically respects `.division` fold boundaries on iPhone Duo.
     var modalSheetPanelBinding: Binding<OneTapePanel?> {
         Binding(
-            get: {
-                guard let panel = store.panel else { return nil }
-                if duoShape.isDuoOpen && panel == .settings { return nil }
-                return panel
-            },
-            set: { newValue in
-                if newValue == nil, duoShape.isDuoOpen, store.panel == .settings {
-                    return
-                }
-                store.panel = newValue
-            }
+            get: { store.panel },
+            set: { store.panel = $0 }
         )
     }
 }

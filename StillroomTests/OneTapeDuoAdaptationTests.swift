@@ -194,6 +194,80 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
         XCTAssertFalse(roundTripped.duoLibraryBoard)
     }
 
+    func testReservedRegionTopBarOcclusionAvoidanceAcrossRotations() {
+        let coverSize = CGSize(width: 466, height: 678)
+
+        // 0° portrait: top-right front camera at (399, 29, 37×38) pushes trailing padding clear
+        let rightCam = OneTapeDuoReservedSnapshot(
+            occlusionFrames: [CGRect(x: 399, y: 29, width: 37, height: 38)]
+        )
+        let avoidRight = rightCam.topBarHorizontalAvoidance(
+            in: coverSize,
+            barTopY: 20,
+            barHeight: 50,
+            baseInset: 24,
+            clearanceGap: 14
+        )
+        XCTAssertEqual(avoidRight.leading, 24, accuracy: 0.01)
+        XCTAssertEqual(avoidRight.trailing, (466 - 399) + 14, accuracy: 0.01)
+
+        // 180° upside-down: camera flips to bottom-left, far outside top bar band -> zero phantom gap!
+        let upsideDownCam = OneTapeDuoReservedSnapshot(
+            occlusionFrames: [CGRect(x: 30, y: 611, width: 37, height: 38)]
+        )
+        let avoidUpsideDown = upsideDownCam.topBarHorizontalAvoidance(
+            in: coverSize,
+            barTopY: 20,
+            barHeight: 50,
+            baseInset: 24,
+            clearanceGap: 14
+        )
+        XCTAssertEqual(avoidUpsideDown.leading, 24, accuracy: 0.01)
+        XCTAssertEqual(avoidUpsideDown.trailing, 24, accuracy: 0.01)
+
+        // Top-left occlusion pushes leading padding cleanly
+        let leftCam = OneTapeDuoReservedSnapshot(
+            occlusionFrames: [CGRect(x: 22, y: 18, width: 38, height: 38)]
+        )
+        let avoidLeft = leftCam.topBarHorizontalAvoidance(
+            in: coverSize,
+            barTopY: 14,
+            barHeight: 42,
+            baseInset: 16,
+            clearanceGap: 12
+        )
+        XCTAssertEqual(avoidLeft.leading, 72, accuracy: 0.01)
+        XCTAssertEqual(avoidLeft.trailing, 16, accuracy: 0.01)
+    }
+
+    func testReservedDivisionEdgePaddingAndContinuousHingeShadeFactor() {
+        let activeDiv = OneTapeDuoReservedSnapshot(
+            divisionFrame: CGRect(x: 472, y: 0, width: 7, height: 669),
+            divisionMargins: EdgeInsets(top: 14, leading: 18, bottom: 16, trailing: 20),
+            isDivisionActive: true
+        )
+        XCTAssertEqual(activeDiv.divisionEdgePadding(for: .horizontal, isFirstPane: true, minimumEdgeInset: 14), 26, accuracy: 0.01)
+        XCTAssertEqual(activeDiv.divisionEdgePadding(for: .horizontal, isFirstPane: false, minimumEdgeInset: 14), 28, accuracy: 0.01)
+        XCTAssertEqual(activeDiv.divisionEdgePadding(for: .vertical, isFirstPane: true, minimumEdgeInset: 14), 22, accuracy: 0.01)
+        XCTAssertEqual(activeDiv.divisionEdgePadding(for: .vertical, isFirstPane: false, minimumEdgeInset: 14), 24, accuracy: 0.01)
+
+        // Inactive division returns baseline inset
+        let inactiveDiv = OneTapeDuoReservedSnapshot(
+            divisionMargins: EdgeInsets(top: 24, leading: 24, bottom: 24, trailing: 24),
+            isDivisionActive: false
+        )
+        XCTAssertEqual(inactiveDiv.divisionEdgePadding(for: .horizontal, isFirstPane: true, minimumEdgeInset: 14), 14, accuracy: 0.01)
+
+        // Continuous physical hinge shading: flat -> 0, mid-flex -> smooth curve, 95° -> 1.0
+        let rad: (Double) -> Double = { $0 * .pi / 180.0 }
+        XCTAssertEqual(OneTapeDuoReservedSnapshot.continuousFoldShadeFactor(angleRadians: rad(180), status: .fullyOpen), 0.0, accuracy: 0.001)
+        XCTAssertEqual(OneTapeDuoReservedSnapshot.continuousFoldShadeFactor(angleRadians: rad(176), status: .partiallyOpen), 0.0, accuracy: 0.001)
+        let midShade = OneTapeDuoReservedSnapshot.continuousFoldShadeFactor(angleRadians: rad(134.5), status: .partiallyOpen)
+        XCTAssertEqual(midShade, 0.5, accuracy: 0.02)
+        XCTAssertEqual(OneTapeDuoReservedSnapshot.continuousFoldShadeFactor(angleRadians: rad(95), status: .partiallyOpen), 1.0, accuracy: 0.001)
+        XCTAssertEqual(OneTapeDuoReservedSnapshot.continuousFoldShadeFactor(angleRadians: rad(90), status: .closed), 0.0, accuracy: 0.001)
+    }
+
     @MainActor
     func testUnfoldedDuoPlayerRendersAcrossWideBookAndUprightPostures() throws {
         var appearance = OneTapeAppearance()
@@ -359,20 +433,25 @@ final class OneTapeDuoAdaptationTests: XCTestCase {
     private static func renderUIKitSnapshot<V: View>(_ view: V, size: CGSize) -> UIImage? {
         let controller = UIHostingController(rootView: view)
         controller.safeAreaRegions = []
+        let container = UIViewController()
+        container.view.backgroundColor = .black
+        container.addChild(controller)
+        container.view.addSubview(controller.view)
+        controller.didMove(toParent: container)
+
         let window: UIWindow
         if let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene
             ?? UIApplication.shared.connectedScenes.first as? UIWindowScene {
             window = UIWindow(windowScene: scene)
-            window.frame = CGRect(origin: .zero, size: size)
         } else {
             window = UIWindow(frame: CGRect(origin: .zero, size: size))
         }
-        window.rootViewController = controller
+        window.rootViewController = container
         window.isHidden = false
         controller.view.frame = CGRect(origin: .zero, size: size)
         controller.view.setNeedsLayout()
         controller.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.12))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.14))
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2.0
         let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in

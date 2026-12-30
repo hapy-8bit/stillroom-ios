@@ -15,6 +15,9 @@ struct OneTapeDuoDeckTopRail: View {
     let supportsFlip: Bool
     let isLightChassis: Bool
     var form: OneTapePlayerForm = .duoUnibodyWide
+    var fluidMode: Bool = false
+    var settingsOnLeading: Bool = false
+    var settingsColumnWidth: CGFloat = 58
     let onEject: () -> Void
     let onAccentCustomise: () -> Void
     let onFlipTape: () -> Void
@@ -30,9 +33,43 @@ struct OneTapeDuoDeckTopRail: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            // Left strip aligned cleanly above the cassette pocket
-            HStack(spacing: 12) {
+        if fluidMode {
+            fluidRailBody
+        } else {
+            ZStack(alignment: .topLeading) {
+                // Left strip aligned cleanly above the cassette pocket
+                HStack(spacing: 12) {
+                    odometerCounter
+                    statusLED
+                    Spacer(minLength: 4)
+                    ejectButton
+                    orangeAccentButton
+                    if supportsFlip {
+                        flipMicroButton
+                    }
+                }
+                .frame(width: form.pocketFrame.width, height: 42)
+                .offset(x: form.pocketFrame.minX, y: 14)
+
+                // Aligned directly above the right-column transport keys
+                settingsMicroButton
+                    .position(x: form.transportCenterX, y: 35)
+            }
+            .frame(width: form.canvas.width, height: 64, alignment: .topLeading)
+        }
+    }
+
+    /// Fluid responsive rail for Apple `ArrangementView` panes: keeps settings aligned
+    /// over the outer transport column (away from the fold) and balances odometer,
+    /// active LED, eject, orange customise & flip across any pane width.
+    private var fluidRailBody: some View {
+        HStack(spacing: 14) {
+            if settingsOnLeading {
+                settingsMicroButton
+                    .frame(width: settingsColumnWidth, alignment: .center)
+            }
+
+            HStack(spacing: 10) {
                 odometerCounter
                 statusLED
                 Spacer(minLength: 4)
@@ -42,14 +79,14 @@ struct OneTapeDuoDeckTopRail: View {
                     flipMicroButton
                 }
             }
-            .frame(width: form.pocketFrame.width, height: 42)
-            .offset(x: form.pocketFrame.minX, y: 14)
+            .frame(maxWidth: .infinity)
 
-            // Aligned directly above the right-column transport keys
-            settingsMicroButton
-                .position(x: form.transportCenterX, y: 35)
+            if !settingsOnLeading {
+                settingsMicroButton
+                    .frame(width: settingsColumnWidth, alignment: .center)
+            }
         }
-        .frame(width: form.canvas.width, height: 64, alignment: .topLeading)
+        .frame(height: 42)
     }
 
     // MARK: - 3-Digit Mechanical Odometer

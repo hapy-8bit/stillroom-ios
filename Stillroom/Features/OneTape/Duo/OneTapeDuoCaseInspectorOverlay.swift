@@ -10,6 +10,12 @@ import UIKit
 ///    the adjacent right-half deck
 /// 4. Tap scrim or close -> 3D perspective fold-back cleanly into `originRect`.
 struct OneTapeDuoCaseInspectorOverlay: View {
+    enum SlideDirection: Sendable {
+        case towardLeading
+        case towardTrailing
+        case towardTop
+    }
+
     let collection: MusicCollection
     let tracks: [Track]
     let artwork: UIImage?
@@ -19,6 +25,7 @@ struct OneTapeDuoCaseInspectorOverlay: View {
     let originRect: CGRect
     var originPitch: CGFloat = 0
     let containerSize: CGSize
+    var slideDirection: SlideDirection = .towardLeading
     var initiallyPresented: Bool = false
     var initiallyShowingTracklist: Bool = false
     let onBeginDeckSwap: (MusicCollection, Int?) -> Void
@@ -41,6 +48,7 @@ struct OneTapeDuoCaseInspectorOverlay: View {
         originRect: CGRect,
         originPitch: CGFloat = 0,
         containerSize: CGSize,
+        slideDirection: SlideDirection = .towardLeading,
         initiallyPresented: Bool = false,
         initiallyShowingTracklist: Bool = false,
         onBeginDeckSwap: @escaping (MusicCollection, Int?) -> Void,
@@ -55,6 +63,7 @@ struct OneTapeDuoCaseInspectorOverlay: View {
         self.originRect = originRect
         self.originPitch = originPitch
         self.containerSize = containerSize
+        self.slideDirection = slideDirection
         self.initiallyPresented = initiallyPresented
         self.initiallyShowingTracklist = initiallyShowingTracklist
         self.onBeginDeckSwap = onBeginDeckSwap
@@ -464,9 +473,20 @@ struct OneTapeDuoCaseInspectorOverlay: View {
                         .strokeBorder(.white.opacity(0.35), lineWidth: 1)
                 }
                 .shadow(color: .black.opacity(0.55), radius: 14, x: 6, y: 6)
-                .offset(x: innerTapeSlidingOut ? caseSize.width * 0.95 : 0, y: innerTapeSlidingOut ? -14 : 0)
+                .offset(
+                    x: innerTapeSlidingOut ? slideOffset.width : 0,
+                    y: innerTapeSlidingOut ? slideOffset.height : 0
+                )
                 .scaleEffect(innerTapeSlidingOut ? 0.94 : 1.0)
                 .opacity(innerTapeSlidingOut ? 0.0 : 1.0)
+        }
+    }
+
+    private var slideOffset: CGSize {
+        switch slideDirection {
+        case .towardLeading: CGSize(width: -caseSize.width * 0.95, height: -12)
+        case .towardTrailing: CGSize(width: caseSize.width * 0.95, height: -12)
+        case .towardTop: CGSize(width: 0, height: -caseSize.height * 0.90)
         }
     }
 

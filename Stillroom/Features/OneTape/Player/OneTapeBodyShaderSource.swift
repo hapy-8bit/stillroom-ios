@@ -615,29 +615,25 @@ enum OneTapeBodyShaderSource {
 
         float dWall;
         if (u.designSize.x > 480.0 && u.designSize.x > u.designSize.y) {
-            // Wide unfolded Duo unibody (951×669): gears along the lower continuous chin & right shoulder
-            col = compositeSpurGear(col, pos, float2(560.0, 646.0), 13.0, 14.0,  omega / 13.0, warmBrass,   lightDir);
-            col = compositeSpurGear(col, pos, float2(583.5, 644.0), 10.5, 11.0, -omega / 10.5 + 2.6, brightSteel, lightDir);
-            col = compositeSpurGear(col, pos, float2(605.5, 646.5), 11.5, 13.0,  omega / 11.5 + 0.9, goldBrass,   lightDir);
-            col = compositeFlywheel(col, pos, float2(718.0, 647.0), 19.0, u.phase * 1.15, lightDir);
-            col = compositePulley  (col, pos, float2(786.0, 645.0),  8.0, u.phase * 2.80, lightDir);
-            col = compositeFlywheel(col, pos, float2(238.0, 647.0), 18.0, -u.phase * 0.95, lightDir);
+            // Wide unfolded Duo unibody (Primary deck left, Secondary companion bay right)
+            float chinY = u.designSize.y - 22.0;
+            col = compositeSpurGear(col, pos, float2(158.0, chinY), 13.0, 14.0,  omega / 13.0, warmBrass,   lightDir);
+            col = compositeSpurGear(col, pos, float2(181.5, chinY - 2.0), 10.5, 11.0, -omega / 10.5 + 2.6, brightSteel, lightDir);
+            col = compositeSpurGear(col, pos, float2(203.5, chinY + 0.5), 11.5, 13.0,  omega / 11.5 + 0.9, goldBrass,   lightDir);
+            col = compositeFlywheel(col, pos, float2(328.0, chinY + 1.0), 19.0, u.phase * 1.15, lightDir);
+            col = compositePulley  (col, pos, float2(396.0, chinY - 1.0),  8.0, u.phase * 2.80, lightDir);
+            col = compositeFlywheel(col, pos, float2(u.designSize.x * 0.75, chinY + 1.0), 18.0, -u.phase * 0.95, lightDir);
 
-            float dOuter  = -sdRoundedBox(pos - u.designSize * 0.5, u.designSize * 0.5, 55.0);
-            float dLeft   =  sdRoundedBox(pos - float2(238.75, 344.9), float2(220.75, 276.9), 19.12);
-            float dRight  =  sdRoundedBox(pos - float2(668.455, 344.9), float2(176.955, 276.9), 19.12);
-            dWall = min(dOuter, min(dLeft, dRight));
+            dWall = -sdRoundedBox(pos - u.designSize * 0.5, u.designSize * 0.5, 55.0);
         } else if (u.designSize.x > 480.0) {
-            // Upright unfolded Duo unibody (669×951): gears along central bridge & lower chin
-            col = compositeSpurGear(col, pos, float2(250.0, 452.0), 13.0, 14.0,  omega / 13.0, warmBrass, lightDir);
-            col = compositeSpurGear(col, pos, float2(273.5, 450.0), 10.5, 11.0, -omega / 10.5 + 2.6, brightSteel, lightDir);
-            col = compositeFlywheel(col, pos, float2(376.0, 452.0), 18.0, u.phase * 1.15, lightDir);
-            col = compositePulley  (col, pos, float2(442.0, 451.0),  8.0, u.phase * 2.80, lightDir);
+            // Upright unfolded Duo unibody (Primary top horizontal deck, Secondary bottom crate)
+            float bridgeY = u.designSize.y * 0.5 - 18.0;
+            col = compositeSpurGear(col, pos, float2(240.0, bridgeY), 13.0, 14.0,  omega / 13.0, warmBrass, lightDir);
+            col = compositeSpurGear(col, pos, float2(263.5, bridgeY - 2.0), 10.5, 11.0, -omega / 10.5 + 2.6, brightSteel, lightDir);
+            col = compositeFlywheel(col, pos, float2(368.0, bridgeY), 18.0, u.phase * 1.15, lightDir);
+            col = compositePulley  (col, pos, float2(436.0, bridgeY - 1.0),  8.0, u.phase * 2.80, lightDir);
 
-            float dOuter  = -sdRoundedBox(pos - u.designSize * 0.5, u.designSize * 0.5, 55.0);
-            float dTop    =  sdRoundedBox(pos - float2(296.9, 250.955), float2(276.9, 176.955), 19.12);
-            float dBottom =  sdRoundedBox(pos - float2(334.5, 729.0), float2(314.5, 187.0), 19.12);
-            dWall = min(dOuter, min(dTop, dBottom));
+            dWall = -sdRoundedBox(pos - u.designSize * 0.5, u.designSize * 0.5, 55.0);
         } else {
             col = compositeSpurGear(col, pos, float2(114.00, 637.50), 14.0, 14.0,  omega / 14.0 + 0.00000, warmBrass,   lightDir);
             col = compositeSpurGear(col, pos, float2(138.87, 635.00), 11.0, 11.0, -omega / 11.0 + 2.62834, brightSteel, lightDir);

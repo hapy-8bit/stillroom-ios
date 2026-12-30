@@ -42,6 +42,21 @@ struct OneTapeRoot: View {
 
     var body: some View {
         GeometryReader { geometry in
+            let rootReserved = OneTapeDuoReservedRegionReader.snapshot(from: geometry)
+            let coverTopAvoid = rootReserved.topBarHorizontalAvoidance(
+                in: geometry.size,
+                barTopY: 20,
+                barHeight: 50,
+                baseInset: 24,
+                clearanceGap: 14
+            )
+            let topControlsTrailingPadding: CGFloat = {
+                if duoShape.isDuoFront {
+                    return rootReserved.occlusionFrames.isEmpty ? 76 : coverTopAvoid.trailing
+                }
+                return 27
+            }()
+
             ZStack(alignment: .bottomLeading) {
                 Color.black.ignoresSafeArea()
                 if opening.isVisible {
@@ -180,9 +195,6 @@ struct OneTapeRoot: View {
                         .zIndex(1)
                 }
 
-                duoFullCustomiseGridOverlay(in: geometry.size)
-                duoFloatingSettingsOverlay(in: geometry.size)
-
             }
             // The dock belongs to the window's safe viewport. Page content
             // may draw outside that viewport without moving its screen edges.
@@ -216,19 +228,20 @@ struct OneTapeRoot: View {
                         onFlipTape: performPhysicalTapeFlip,
                         onSettings: { store.present(.settings) }
                     )
-                    // Avoid iPhone Duo cover camera punch-hole at top-right (399, 29, 37×38).
-                    .padding(.trailing, duoShape.isDuoFront ? 76 : 27)
+                    // Dynamically clears hardware `.occlusion` camera cutouts in every
+                    // rotation on iOS 27.1+ (falling back to 76pt on Duo cover if unavailable).
+                    .padding(.trailing, topControlsTrailingPadding)
                     .offset(y: -geometry.safeAreaInsets.top + (duoShape.isDuoFront ? 22 : 9)
                         + (showHUD || reduceMotion ? 0 : -10))
                 }
             }
             #if DEBUG && targetEnvironment(simulator)
-            .overlay(alignment: duoShape.isDuoFront ? .topLeading : .topTrailing) {
+            .overlay(alignment: (duoShape.isDuoFront || duoShape.isDuoOpen) ? .topLeading : .topTrailing) {
                 if !opening.isVisible, store.presentation.destination == .player {
                     OneTapeSimulatorFPSOverlay()
-                        .padding(.leading, duoShape.isDuoFront ? 16 : 0)
-                        .padding(.trailing, duoShape.isDuoFront ? 0 : (duoShape.isDuoOpen ? 24 : 78))
-                        .offset(y: duoShape.isDuoOpen ? 70 : -geometry.safeAreaInsets.top + (duoShape.isDuoFront ? 22 : 20))
+                        .padding(.leading, duoShape.isDuoFront ? 16 : (duoShape.isDuoOpen ? 18 : 0))
+                        .padding(.trailing, (duoShape.isDuoFront || duoShape.isDuoOpen) ? 0 : 78)
+                        .offset(y: duoShape.isDuoOpen ? 64 : -geometry.safeAreaInsets.top + (duoShape.isDuoFront ? 22 : 20))
                 }
             }
             #endif
@@ -307,6 +320,9 @@ struct OneTapeRoot: View {
         }
         .sheet(item: modalSheetPanelBinding) { panel in
             panelContent(panel)
+        }
+        .sheet(isPresented: $duoFullCustomiseGridVisible) {
+            duoFullCustomiseGridSheetContent
         }
         .onChange(of: duoShape.display) { _, _ in
             duoFullCustomiseGridVisible = false
